@@ -13,6 +13,7 @@ export const hunter: RoleDef = {
   onDeath: (death, game) => (game.players[death.player]!.role === 'hunter'
     ? [{ k: 'dayPrompt', target: death.player, prompt: 'shoot', by: 'hunter' }]
     : []),
+  dayCues: { shoot: 'shot' },
   day: {
     shoot: async ({ player, game, ui }) => {
       const target = await ui.pick({ prompt: 'Wen nimmst du mit?', candidates: aliveExcept(game.players, [player]) });
@@ -23,15 +24,15 @@ export const hunter: RoleDef = {
   lines: {
     grusel: {
       shoot: ['Du warst der Jäger. | Mit deinem letzten Atemzug legst du an. | Wen nimmst du mit?'],
-      shot: ['Ein Schuss hallt durchs Dorf.'],
+      shootDone: ['Ein Schuss hallt durchs Dorf.'],
     },
     maerchen: {
       shoot: ['Du warst der Jäger. | Ein letztes Mal hebst du deine Flinte. | Wen nimmst du mit?'],
-      shot: ['Und ein Schuss hallte durch das Tal.'],
+      shootDone: ['Und ein Schuss hallte durch das Tal.'],
     },
     kinder: {
       shoot: ['Du warst der Jäger. | Bevor du gehst, darfst du noch jemanden mitnehmen. | Wen?'],
-      shot: ['Peng!'],
+      shootDone: ['Peng!'],
     },
   },
 };

@@ -1,0 +1,71 @@
+/* Design tokens. Distance-critical text (names, timer, results) uses Atkinson Hyperlegible Bold,
+   made for legibility; the decorative serif is only for atmosphere. Key text contrast ≥ 7:1. */
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+@import '@fontsource/im-fell-english/400.css';
+
+:root {
+  --bg: #10142a;
+  --surface: #1a2140;
+  --ink: #f4efe0;
+  --muted: #a6adc8;
+  --line: #333c63;
+  --accent: #ffbd59; /* scan highlight, 10:1 on --bg */
+  --accent-ink: #1b1204;
+  --good: #7fd38a;
+  --evil: #ff7a70;
+  --font: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --serif: 'IM Fell English', Georgia, serif;
+  --edge: max(12px, env(safe-area-inset-left));
+  color-scheme: dark;
+}
+
+/* moonlight: bright screen during night windows, lights the hands for the camera */
+:root.light {
+  --bg: #f6f1e2;
+  --surface: #fffdf6;
+  --ink: #11162b;
+  --muted: #4c5370;
+  --line: #d3cbb4;
+  --accent: #8a4a00; /* 7.6:1 on --bg */
+  --accent-ink: #fff;
+  --good: #1d6b2a;
+  --evil: #a3221a;
+  color-scheme: light;
+}
+
+/* day: warm, eyes open */
+:root.sun {
+  --bg: #2a1d12;
+  --surface: #3a2918;
+  --ink: #fff4e0;
+  --muted: #d4bc9b;
+  --line: #5a4228;
+  --accent: #ffc46b;
+}
+
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 18px/1.45 var(--font);
+  transition: background-color .5s, color .5s;
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4em;
+  min-height: 52px; padding: 12px 22px; border-radius: 14px; border: none;
+  background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 19px; cursor: pointer;
+}
+.btn.ghost { background: transparent; color: var(--ink); border: 2px solid var(--line); font-weight: 400; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.wide { width: 100%; }
+
+.narration { font-family: var(--serif); color: var(--muted); text-align: center; font-size: clamp(16px, 4.2vmin, 26px); line-height: 1.3; text-wrap: balance; }
+.muted { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }

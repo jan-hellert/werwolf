@@ -153,6 +153,8 @@ export interface RoleDef<O = Record<string, never>, S = Record<string, never>> {
   /** called for every death (any player); return follow-up intents (grief, hunter prompt …) */
   onDeath?(death: Death, game: GameView): Intent[];
   readonly day?: Readonly<Record<string, DayAction>>;
+  /** cue played before the line "<role>.<prompt>Done" that follows a day action */
+  readonly dayCues?: Readonly<Record<string, CueId>>;
   readonly win?: WinCheck;
   /** short German sentence for the role reveal describing the chosen options, if any */
   describeOptions?(options: O): string | null;
