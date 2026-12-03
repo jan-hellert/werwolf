@@ -42,6 +42,8 @@ h2{font-family:"IM Fell English",Georgia,serif;font-weight:400;font-size:24px;ma
 .btnrow{display:flex;gap:10px}.btnrow .btn{flex:1}
 input[type=text]{flex:1;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
 input[type=range]{width:100%}
+select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.tip{color:var(--muted);font-size:14px;margin:6px 0 0}
 .names{list-style:none;padding:0;margin:12px 0 0}
 .names li{display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}
 .names button{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 8px}
@@ -110,7 +112,7 @@ details label b{color:var(--ink);font-weight:500}
     <div class="t">Werwolf</div>
     <div class="row">
       <button class="iconbtn" id="camBtn" aria-label="Kamerastatus">📷 aus</button>
-      <button class="iconbtn" id="voiceBtn" aria-label="Stimme an oder aus">🔊</button>
+      <button class="iconbtn" id="voiceBtn" aria-label="Ton an oder aus">🔊</button>
       <button class="iconbtn" id="menuBtn">Neu starten</button>
     </div>
   </header>
@@ -143,30 +145,388 @@ function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.p
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 
 let names = load('ww-names', []);
-let cfg = {wolf:2, seher:true, hexe:true, jaeger:true, amor:true, discussion:3, interval:2000, hold:700, score:0.6, moonlight:true, ...load('ww-cfg', {})};
-let voiceOn = load('ww-voice', true);
+let cfg = {wolf:2, seher:true, hexe:true, jaeger:true, amor:true, discussion:3, interval:2000, hold:700, score:0.6, moonlight:true,
+  style:'grusel', voice:'', rate:.92, pitch:.85, sound:true, vol:.6, ...load('ww-cfg', {})};
+let voiceOn = load('ww-voice', true); // header toggle: mutes voice and sounds
 let G = null;
 
+/* ================= narrator lines =================
+   Each key has variants; one is picked at random (never the same one twice in a row).
+   "|" marks a dramatic pause. {x} are placeholders. Night lines never contain player names.
+   Leak rule: which variant is picked must never depend on hidden state, and morning lines
+   must not hint at the cause of death (wolves or poison). */
+const STYLES = {grusel:'Gruselig', maerchen:'Märchenonkel', kinder:'Für Kinder'};
+const LINES = {
+  grusel: {
+    nightFall: ['Es wird Nacht in unserem Dorf. | Alle schließen die Augen.', 'Die Sonne versinkt hinter den Hügeln. | Das Dorf schläft ein. | Alle schließen die Augen.', 'Nebel zieht auf, die Kerzen erlöschen. | Alle schließen die Augen.', 'Der Wind heult um die Hütten. | Irgendwo knarrt eine Tür. | Alle schließen die Augen.'],
+    wolfWake1: ['Die Werwölfe erwachen | und erkennen einander. | Einigt euch lautlos auf ein Opfer.', 'Gelbe Augen öffnen sich in der Dunkelheit. | Werwölfe, erwacht und erkennt einander. | Wählt lautlos euer Opfer.'],
+    wolfWake: ['Die Werwölfe erwachen. | Sie sind hungrig. | Einigt euch lautlos auf ein Opfer.', 'Der Mond steht hoch. | Werwölfe, öffnet die Augen. | Wer soll heute Nacht nicht mehr aufwachen?', 'Die Werwölfe schleichen durch die Gassen. | Wählt lautlos euer Opfer.'],
+    wolfSleep: ['Die Werwölfe sind satt | und schließen die Augen.', 'Die Werwölfe ziehen sich in den Wald zurück. | Schließt die Augen.'],
+    seerWake: ['Die Seherin erwacht. | Wessen Geheimnis willst du heute Nacht ergründen?', 'Die Seherin blickt in ihre Kristallkugel. | Wen willst du durchschauen?'],
+    seerSleep: ['Die Seherin schläft wieder ein.', 'Die Kugel wird dunkel. | Die Seherin schließt die Augen.'],
+    witchWake: ['Die Hexe erwacht. | Ich zeige dir, wen die Werwölfe heute Nacht gewählt haben.', 'In ihrer Hütte brodelt der Kessel. | Hexe, erwache. | Ich zeige dir das Opfer dieser Nacht.'],
+    poisonQ: ['Willst du deinen Gifttrank einsetzen?', 'Und dein Gift, Hexe? | Willst du es heute benutzen?'],
+    poisonWho: ['Wen willst du vergiften?'],
+    witchSleep: ['Die Hexe schläft wieder ein.', 'Der Kessel verstummt. | Die Hexe schließt die Augen.'],
+    amorWake: ['Amor erwacht. | Wähle den ersten Menschen, der sich verlieben soll.', 'Amor spannt seinen Bogen. | Wer soll den ersten Pfeil abbekommen?'],
+    amorSecond: ['Und nun den zweiten.', 'Und wer bekommt den zweiten Pfeil?'],
+    amorSleep: ['Amor schließt die Augen.', 'Die Pfeile sind verschossen. | Amor schläft ein.'],
+    lovers: ['{a} und {b}, | öffnet die Augen. | Ihr seid verliebt. | Schaut euch an – | stirbt einer von euch, stirbt auch der andere.', '{a} und {b}, | öffnet die Augen. | Amors Pfeil hat euch getroffen. | Von nun an seid ihr verbunden – | im Leben und im Tod.'],
+    loversSleep: ['Die Verliebten schließen die Augen wieder.'],
+    dawnNone: ['Der Morgen graut. | Alle öffnen die Augen. | Wie durch ein Wunder ist heute Nacht niemand gestorben.', 'Die Sonne geht auf und alle öffnen die Augen. | Das Dorf atmet auf: | Niemand ist gestorben.', 'Ein Hahn kräht. | Alle öffnen die Augen. | Die Nacht war still – | heute fehlt niemand.'],
+    dawnDead: ['Der Morgen graut. | Alle öffnen die Augen. | Ein Schrei hallt über den Dorfplatz.', 'Die Sonne kämpft sich durch den Nebel. | Alle öffnen die Augen. | Irgendetwas stimmt nicht.', 'Ein Hahn kräht, | doch nicht alle wachen auf. | Öffnet die Augen.', 'Der Morgen graut. | Alle öffnen die Augen. | Am Frühstückstisch ist es heute still.'],
+    deaths: ['Diese Nacht nicht überlebt: | {who}.', 'Die Nacht hat ihren Preis gefordert: | {who}.'],
+    hunter: ['{n}, du warst der Jäger. | Mit deinem letzten Atemzug legst du an. | Wen nimmst du mit?'],
+    shot: ['Ein Schuss hallt durchs Dorf. | Getroffen: {who}.'],
+    dayStart: ['Das Dorf versammelt sich auf dem Marktplatz. | Wer von euch ist ein Werwolf? | Diskutiert!', 'Die Glocke ruft zur Versammlung. | Unter euch sitzen Bestien in Menschengestalt. | Findet sie!'],
+    thirty: ['Noch dreißig Sekunden.'],
+    timeUp: ['Die Zeit ist um. | Es wird abgestimmt.'],
+    vote: ['Zeigt auf drei alle gleichzeitig auf die Person, die ihr verdächtigt. | Eins, | zwei, | drei!'],
+    undecided: ['Das Dorf kann sich nicht einigen. | Heute wird niemand verurteilt.', 'Stimmen werden laut, Fäuste ballen sich – | doch das Dorf wird sich nicht einig. | Heute stirbt niemand.'],
+    verdict: ['Das Dorf hat entschieden. | {who}, {must} das Dorf für immer verlassen.', 'Das Urteil ist gefallen. | {who}, {must} an den Galgen.'],
+    sunset: ['Die Sonne geht unter.', 'Die Schatten werden länger.'],
+    endDorf: ['Der letzte Werwolf ist tot. | Das Dorf hat gewonnen!', 'Die letzte Bestie ist gefallen. | Zum ersten Mal seit Wochen schläft das Dorf ruhig. | Das Dorf hat gewonnen!'],
+    endWolf: ['Die Werwölfe sind in der Überzahl | und fallen über die letzten Dorfbewohner her. | Die Werwölfe haben gewonnen!'],
+    endLove: ['Nur noch die beiden Verliebten sind übrig. | Die Liebe hat gesiegt!'],
+    endNone: ['Niemand ist übrig. | Stille liegt über dem Dorf.'],
+  },
+  maerchen: {
+    nightFall: ['Und als die Sonne hinter den Bergen verschwand, | legte sich das ganze Dorf zur Ruhe. | Alle schließen die Augen.', 'Es war einmal ein kleines Dorf am Rande eines großen, dunklen Waldes. | Und wie jeden Abend | schlossen alle die Augen.', 'Die Sterne gingen auf, einer nach dem anderen. | Alle schließen die Augen.'],
+    wolfWake1: ['Doch in jenem Dorf lebten nicht nur Menschen. | Werwölfe, öffnet die Augen | und erkennt einander. | Wählt lautlos euer Opfer.'],
+    wolfWake: ['Und wieder erwachten die Werwölfe, | hungriger als zuvor. | Wählt lautlos euer Opfer.', 'Als der Mond am höchsten stand, | öffneten die Werwölfe ihre Augen. | Wählt lautlos euer Opfer.'],
+    wolfSleep: ['Und die Werwölfe schlichen zurück in ihre Betten. | Schließt die Augen.', 'Die Werwölfe sind satt | und schließen die Augen.'],
+    seerWake: ['Nun erwachte die weise Seherin. | Wessen Geheimnis willst du ergründen?', 'Die Seherin entzündete eine Kerze | und blickte in ihre Kugel. | Wen willst du durchschauen?'],
+    seerSleep: ['Und die Seherin blies die Kerze aus. | Schließ die Augen.', 'Die Seherin schläft wieder ein.'],
+    witchWake: ['Tief im Wald erwachte die alte Hexe. | Ich zeige dir, wen die Werwölfe gewählt haben.', 'Die Hexe erwacht. | Ich zeige dir, wen die Werwölfe heute Nacht gewählt haben.'],
+    poisonQ: ['Und die Hexe griff nach dem dunklen Fläschchen. | Willst du dein Gift einsetzen?', 'Willst du deinen Gifttrank einsetzen?'],
+    poisonWho: ['Wen willst du vergiften?'],
+    witchSleep: ['Und die Hexe legte sich wieder schlafen.', 'Die Hexe schläft wieder ein.'],
+    amorWake: ['In dieser ersten Nacht flog Amor über die Dächer. | Wähle den ersten, der sich verlieben soll.'],
+    amorSecond: ['Und nun den zweiten.'],
+    amorSleep: ['Und Amor flog davon. | Schließ die Augen.'],
+    lovers: ['{a} und {b}, | öffnet die Augen. | Ihr habt euch verliebt, | und so soll es bleiben bis ans Ende eurer Tage. | Stirbt einer von euch, stirbt auch der andere.'],
+    loversSleep: ['Und die Verliebten schlossen selig die Augen.'],
+    dawnNone: ['Und als der Hahn krähte, | öffneten alle die Augen. | Und siehe da: | Niemand fehlte.', 'Der Morgen kam | und alle öffnen die Augen. | Wie durch ein Wunder ist heute Nacht niemand gestorben.'],
+    dawnDead: ['Doch als der Morgen kam | und alle die Augen öffneten, | war es merkwürdig still im Dorf.', 'Der Hahn krähte, | und alle öffneten die Augen. | Doch nicht alle.'],
+    deaths: ['Für immer eingeschlafen: | {who}.', 'Die Nacht hat genommen: | {who}.'],
+    hunter: ['{n}, du warst der Jäger. | Ein letztes Mal hebst du deine Flinte. | Wen nimmst du mit?'],
+    shot: ['Und ein Schuss hallte durch das Tal. | Getroffen: {who}.'],
+    dayStart: ['Und so versammelte sich das Dorf unter der alten Linde. | Wer von euch ist ein Werwolf? | Beratet euch!'],
+    thirty: ['Noch dreißig Sekunden.'],
+    timeUp: ['Die Zeit ist um. | Es wird abgestimmt.'],
+    vote: ['Zeigt auf drei alle gleichzeitig auf die Person, die ihr verdächtigt. | Eins, | zwei, | drei!'],
+    undecided: ['Doch das Dorf wurde sich nicht einig. | Und so wurde heute niemand verurteilt.'],
+    verdict: ['Und so sprach das Dorf sein Urteil. | {who}, {must} das Dorf für immer verlassen.'],
+    sunset: ['Und wieder ging die Sonne unter.'],
+    endDorf: ['Und so wurde der letzte Werwolf besiegt, | und das Dorf lebte glücklich bis ans Ende seiner Tage. | Das Dorf hat gewonnen!'],
+    endWolf: ['Doch die Werwölfe waren nun in der Überzahl. | Und wenn sie nicht gestorben sind, | dann fressen sie noch heute. | Die Werwölfe haben gewonnen!'],
+    endLove: ['Am Ende blieben nur die beiden Verliebten. | Die Liebe hat gesiegt!'],
+    endNone: ['Und am Ende war niemand mehr übrig. | Stille legte sich über das Dorf.'],
+  },
+  kinder: {
+    nightFall: ['Es wird dunkel im Dorf. | Alle kuscheln sich ins Bett | und machen die Augen zu.', 'Der Mond geht auf und die Eulen rufen. | Alle schließen die Augen. | Psst!'],
+    wolfWake1: ['Die Wölfe wachen auf! | Schaut, wer noch ein Wolf ist. | Sucht euch leise jemanden aus.'],
+    wolfWake: ['Die Wölfe wachen auf. | Ihr Magen knurrt! | Sucht euch leise jemanden aus.'],
+    wolfSleep: ['Die Wölfe gähnen | und schlafen wieder ein.'],
+    seerWake: ['Die Seherin wacht auf. | Über wen möchtest du ein Geheimnis erfahren?'],
+    seerSleep: ['Die Seherin schläft wieder ein.'],
+    witchWake: ['Die Hexe wacht auf. | Ich zeige dir, wen sich die Wölfe geschnappt haben.'],
+    poisonQ: ['Möchtest du deinen Schlaftrank benutzen?'],
+    poisonWho: ['Wer soll den Schlaftrank bekommen?'],
+    witchSleep: ['Die Hexe schläft wieder ein.'],
+    amorWake: ['Amor wacht auf. | Wer soll sich verlieben? | Such dir den Ersten aus.'],
+    amorSecond: ['Und jetzt den Zweiten.'],
+    amorSleep: ['Amor schläft wieder ein.'],
+    lovers: ['{a} und {b}, | macht die Augen auf. | Ihr seid ab jetzt verliebt! | Wenn einer von euch rausfliegt, | fliegt der andere auch raus.'],
+    loversSleep: ['Die Verliebten machen die Augen wieder zu.'],
+    dawnNone: ['Kikeriki! | Alle machen die Augen auf. | Heute Nacht ist niemand rausgeflogen!'],
+    dawnDead: ['Kikeriki! | Alle machen die Augen auf. | Oh nein, | da fehlt doch wer!'],
+    deaths: ['Aus dem Spiel ist: | {who}.'],
+    hunter: ['{n}, du warst der Jäger. | Bevor du gehst, darfst du noch jemanden mitnehmen. | Wen?'],
+    shot: ['Peng! | Mit raus ist: {who}.'],
+    dayStart: ['Alle treffen sich auf dem Dorfplatz. | Wer von euch ist ein Wolf? | Redet miteinander!'],
+    thirty: ['Noch dreißig Sekunden!'],
+    timeUp: ['Die Zeit ist um! | Jetzt wird abgestimmt.'],
+    vote: ['Zeigt auf drei alle gleichzeitig auf die Person, die ihr für einen Wolf haltet. | Eins, | zwei, | drei!'],
+    undecided: ['Ihr seid euch nicht einig. | Heute fliegt niemand raus.'],
+    verdict: ['Ihr habt entschieden. | {who}, {must} das Spiel verlassen.'],
+    sunset: ['Die Sonne geht unter.'],
+    endDorf: ['Alle Wölfe sind gefunden! | Das Dorf hat gewonnen!'],
+    endWolf: ['Die Wölfe sind jetzt genauso viele wie alle anderen. | Die Wölfe haben gewonnen!'],
+    endLove: ['Nur noch die zwei Verliebten sind übrig. | Die Liebe hat gewonnen!'],
+    endNone: ['Niemand ist mehr übrig. | Unentschieden!'],
+  },
+};
+const lastLine = {};
+function line(key, vars = {}) {
+  const set = (LINES[cfg.style] || LINES.grusel)[key] || LINES.grusel[key];
+  const s = pick(set.length > 1 ? set.filter(v => v !== lastLine[key]) : set);
+  lastLine[key] = s;
+
+  return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+}
+const shown = t => t.replace(/\s*\|\s*/g, ' ');
+const firstPart = t => t.split('|')[0].trim();
+
 /* ================= voice ================= */
-let deVoice = null, lastSaid = '';
-function findVoice() { if (!('speechSynthesis' in window)) return; const v = speechSynthesis.getVoices(); deVoice = v.find(x => /^de/i.test(x.lang) && /google|anna|petra|helena|katja/i.test(x.name)) || v.find(x => /^de/i.test(x.lang)) || null; }
+// Speech is spoken part by part ("|"), with real pauses in between: browsers ignore SSML breaks.
+const PAUSE = 650;
+let deVoice = null, lastSaid = '', sayToken = 0, speech = Promise.resolve();
+function voiceScore(v) {
+  let s = 0;
+  if (/premium/i.test(v.name)) s += 50;
+  if (/enhanced|erweitert|verbessert/i.test(v.name)) s += 40;
+  if (/natural|neural|online/i.test(v.name)) s += 35;
+  if (/google/i.test(v.name)) s += 20;
+  if (/anna|petra|helena|katja|markus|yannick|viktor|conrad|amala|seraphina|florian/i.test(v.name)) s += 5;
+  if (/eddy|flo\b|grandma|grandpa|oma|opa|reed|rocko|sandy|shelley|eloquence/i.test(v.name)) s -= 30; // Apple novelty voices
+  if (/^de[-_]DE/i.test(v.lang)) s += 2;
+
+  return s;
+}
+function germanVoices() {
+  if (!('speechSynthesis' in window)) return [];
+
+  return speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+function findVoice() {
+  const vs = germanVoices();
+  deVoice = vs.find(v => v.voiceURI === cfg.voice) || vs[0] || null;
+  fillVoices();
+}
 if ('speechSynthesis' in window) { findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
+function stopSpeech() { sayToken++; if ('speechSynthesis' in window) speechSynthesis.cancel(); duck(false); }
 function say(text) {
   lastSaid = text;
-  if (!voiceOn || !('speechSynthesis' in window)) return;
+  const token = ++sayToken;
+  if (!voiceOn || !('speechSynthesis' in window)) { speech = Promise.resolve(); return speech; }
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/[„“”]/g, ''));
-  u.lang = 'de-DE'; u.rate = .92; u.pitch = .85; if (deVoice) u.voice = deVoice;
-  speechSynthesis.speak(u);
+  const parts = text.replace(/[„“”]/g, '').split('|').map(s => s.trim()).filter(Boolean);
+  duck(true);
+  speech = new Promise(resolve => {
+    const next = k => {
+      if (token !== sayToken) { resolve(); return; }
+      if (k >= parts.length) { duck(false); resolve(); return; }
+      const u = new SpeechSynthesisUtterance(parts[k]);
+      u.lang = deVoice?.lang || 'de-DE'; u.rate = cfg.rate; u.pitch = cfg.pitch; if (deVoice) u.voice = deVoice;
+      let done = false;
+      const go = () => { if (done) return; done = true; clearTimeout(guard); setTimeout(() => next(k + 1), k < parts.length - 1 ? PAUSE : 0); };
+      // some engines (notably iOS) occasionally never fire onend: fall back to an estimate of the spoken length
+      const guard = setTimeout(go, parts[k].length * 80 / cfg.rate + 2500);
+      u.onend = go; u.onerror = go;
+      speechSynthesis.speak(u);
+    };
+    next(0);
+  });
+
+  return speech;
 }
+/* Resolves once the narrator is silent, also if a newer line started in the meantime. */
+async function quiet() { let p; do { p = speech; await p; } while (p !== speech); }
 function updVoiceBtn() { $('#voiceBtn').textContent = voiceOn ? '🔊' : '🔇'; }
-$('#voiceBtn').onclick = () => { voiceOn = !voiceOn; save('ww-voice', voiceOn); updVoiceBtn(); if (!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel(); else if (lastSaid) say(lastSaid); };
+$('#voiceBtn').onclick = () => {
+  voiceOn = !voiceOn; save('ww-voice', voiceOn); updVoiceBtn(); applyVolume();
+  if (!voiceOn) stopSpeech(); else { audioInit(); if (lastSaid) say(lastSaid); }
+};
 updVoiceBtn();
 
-let timers = [];
+/* ================= sound =================
+   Procedural ambience and cues with Web Audio, no audio files.
+   Leak rule: nothing here may depend on hidden state. The night bed runs unchanged through every step,
+   random events (owl) ignore the game, and each role cue also plays in that role's ghost step. */
+const snd = {ctx:null, out:null, bus:null, verb:null, white:null, brown:null, bed:null, bedName:'', heart:null};
+function audioInit() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!snd.ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iOS: play despite the silent switch
+    const c = snd.ctx = new AC();
+    snd.out = c.createGain(); snd.out.connect(c.destination);
+    snd.bus = c.createGain(); snd.bus.connect(snd.out); // ambience bus, ducked while the narrator speaks
+    snd.verb = c.createConvolver(); snd.verb.buffer = impulse(3, 2.4);
+    const wet = c.createGain(); wet.gain.value = .45; snd.verb.connect(wet); wet.connect(snd.out);
+    snd.white = noiseBuf(2, false); snd.brown = noiseBuf(6, true);
+    applyVolume();
+  }
+  if (snd.ctx.state !== 'running') snd.ctx.resume().catch(() => {});
+}
+const soundOn = () => !!snd.ctx && voiceOn && cfg.sound;
+function applyVolume() { if (snd.ctx) snd.out.gain.setTargetAtTime(voiceOn && cfg.sound ? cfg.vol : 0, snd.ctx.currentTime, .1); }
+function duck(on) { if (snd.ctx) snd.bus.gain.setTargetAtTime(on ? .3 : 1, snd.ctx.currentTime, on ? .15 : .8); }
+function noiseBuf(sec, brown) {
+  const c = snd.ctx, b = c.createBuffer(1, c.sampleRate * sec, c.sampleRate), d = b.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < d.length; i++) {
+    const w = Math.random() * 2 - 1;
+    if (brown) { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+  }
+
+  return b;
+}
+function impulse(sec, decay) {
+  const c = snd.ctx, len = c.sampleRate * sec, b = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+
+  return b;
+}
+function osc(type, f, t, stop) { const o = snd.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); if (stop) o.stop(stop); return o; }
+function env(t, peak, a, hold, r) {
+  const g = snd.ctx.createGain();
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(.0001, t + a + hold + r);
+
+  return g;
+}
+function send(node, dest, verb = 0) { node.connect(dest); if (verb) { const s = snd.ctx.createGain(); s.gain.value = verb; node.connect(s); s.connect(snd.verb); } }
+
+/* layers: long-running sound (ambience beds, heartbeat) with fade in/out */
+function layer(build, fade = 2.5) {
+  const c = snd.ctx, t = c.currentTime, L = {g:c.createGain(), nodes:[], timers:[], alive:true};
+  L.g.gain.setValueAtTime(.0001, t); L.g.gain.exponentialRampToValueAtTime(1, t + fade); L.g.connect(snd.bus);
+  build(L, t);
+
+  return L;
+}
+function stopLayer(L, fade = 2) {
+  if (!L || !L.alive) return;
+  L.alive = false; L.timers.forEach(clearTimeout);
+  const g = L.g.gain, t = snd.ctx.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(Math.max(.0001, g.value), t); g.exponentialRampToValueAtTime(.0001, t + fade);
+  setTimeout(() => { L.nodes.forEach(n => { try { n.stop(); } catch {} }); L.g.disconnect(); }, fade * 1000 + 300);
+}
+function every(L, min, max, fn, now = false) {
+  const go = () => { if (!L.alive) return; fn(snd.ctx.currentTime + .05); L.timers = [setTimeout(go, rand(min, max) * 1000)]; };
+  L.timers = [setTimeout(go, now ? 0 : rand(min, max) * 1000)];
+}
+function everyMany(L, ...defs) { // several independent "every" schedules on one layer
+  defs.forEach(([min, max, fn]) => {
+    const go = () => { if (!L.alive) return; fn(snd.ctx.currentTime + .05); L.timers.push(setTimeout(go, rand(min, max) * 1000)); if (L.timers.length > 50) L.timers.splice(0, 40); };
+    L.timers.push(setTimeout(go, rand(min, max) * 1000));
+  });
+}
+function wind(L, t, vol, center) {
+  const c = snd.ctx, n = c.createBufferSource(); n.buffer = snd.brown; n.loop = true; n.start(t, Math.random() * 5);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = center; bp.Q.value = .7;
+  const lfo = osc('sine', .05, t), depth = c.createGain(); depth.gain.value = center * .55; lfo.connect(depth); depth.connect(bp.frequency);
+  const g = c.createGain(); g.gain.value = vol;
+  const lfo2 = osc('sine', .037, t), d2 = c.createGain(); d2.gain.value = vol * .45; lfo2.connect(d2); d2.connect(g.gain);
+  n.connect(bp); bp.connect(g); g.connect(L.g);
+  L.nodes.push(n, lfo, lfo2);
+}
+const BEDS = {
+  night(L, t) {
+    wind(L, t, .5, 380);
+    everyMany(L, [.5, 1.4, s => chirp(s, rand(4200, 4800), .012, L.g)], [20, 60, s => owl(s, L.g)]);
+  },
+  day(L, t) {
+    wind(L, t, .15, 700);
+    everyMany(L, [2, 7, s => birds(s, L.g)]);
+  },
+};
+function setBed(name) {
+  if (!snd.ctx || snd.bedName === name) return;
+  stopLayer(snd.bed, 3); snd.bed = null; snd.bedName = name;
+  if (name) snd.bed = layer(L => BEDS[name](L, snd.ctx.currentTime), 4);
+}
+function startHeart() {
+  if (!snd.ctx) return;
+  stopHeart();
+  // phone speakers barely reproduce < 150 Hz, so the beat starts higher and uses a triangle for overtones
+  snd.heart = layer(L => every(L, .95, .95, t => { thump(t, .4, L.g); thump(t + .22, .26, L.g); }, true), 1.5);
+}
+function stopHeart() { stopLayer(snd.heart, 1.5); snd.heart = null; }
+
+/* single sounds */
+function chirp(t, f, vol, dest) {
+  const o = osc('sine', f, t, t + .16), g = snd.ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  for (let k = 0; k < 3; k++) { const s = t + k * .045; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(vol, s + .008); g.gain.linearRampToValueAtTime(0, s + .03); }
+  o.connect(g); g.connect(dest);
+}
+function owl(t, dest) {
+  [[0, .45], [.8, .16], [1.05, .7]].forEach(([d, len]) => {
+    const s = t + d, o = osc('sine', 410, s, s + len + .2);
+    o.frequency.exponentialRampToValueAtTime(350, s + len);
+    const g = env(s, .06, .08, len * .3, len * .7); o.connect(g); send(g, dest, .7);
+  });
+}
+function birds(t, dest) {
+  const n = 2 + Math.floor(Math.random() * 4), f = rand(2600, 3600);
+  for (let k = 0; k < n; k++) {
+    const s = t + k * rand(.09, .16), o = osc('sine', f, s, s + .12);
+    o.frequency.exponentialRampToValueAtTime(f * rand(1.2, 1.5), s + .07);
+    const g = env(s, .025, .01, .02, .07); o.connect(g); send(g, dest, .2);
+  }
+}
+function howl(t, k = 1, vol = .12) {
+  const c = snd.ctx, dur = 3.6, o = osc('sawtooth', 330 * k, t, t + dur + .2);
+  o.frequency.exponentialRampToValueAtTime(560 * k, t + .7);
+  o.frequency.setValueAtTime(560 * k, t + 2.2);
+  o.frequency.exponentialRampToValueAtTime(400 * k, t + dur);
+  const vib = osc('sine', 5.5, t, t + dur + .2), vg = c.createGain(); vg.gain.value = 7 * k; vib.connect(vg); vg.connect(o.frequency);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 3;
+  const g = env(t, vol, .5, 1.9, 1.2);
+  o.connect(lp); lp.connect(g); send(g, snd.out, .9);
+}
+function thump(t, vol, dest) {
+  const o = osc('triangle', 150, t, t + .3);
+  o.frequency.exponentialRampToValueAtTime(55, t + .15);
+  const g = env(t, vol, .008, .02, .2); o.connect(g); g.connect(dest);
+}
+function bell(t, f = 147, vol = .1) {
+  [[1, 1], [2, .5], [2.4, .35], [3, .25], [4.2, .18], [5.4, .1]].forEach(([r, a]) => {
+    const o = osc('sine', f * r, t, t + 5.5), g = env(t, vol * a, .005, 0, 4.5 / Math.pow(r, .3));
+    o.connect(g); send(g, snd.out, .5);
+  });
+}
+function shimmer(t) {
+  [1319, 1568, 1760, 2093, 2637, 3136].forEach((f, k) => { const s = t + k * .08, o = osc('sine', f, s, s + 1.2), g = env(s, .04, .005, 0, 1); o.connect(g); send(g, snd.out, .9); });
+}
+function bubbles(t) {
+  for (let k = 0; k < 9; k++) {
+    const s = t + k * rand(.07, .16), f = rand(220, 520), o = osc('sine', f, s, s + .14);
+    o.frequency.exponentialRampToValueAtTime(f * 2.2, s + .08);
+    const g = env(s, .08, .005, .02, .07); o.connect(g); send(g, snd.out, .4);
+  }
+}
+function harp(t) {
+  [523, 659, 784, 1047, 1319, 1568].forEach((f, k) => { const s = t + k * .09, o = osc('triangle', f, s, s + 1.4), g = env(s, .06, .004, 0, 1.2); o.connect(g); send(g, snd.out, .6); });
+}
+function dawnChord(t) {
+  [262, 330, 392, 523].forEach(f => { const o = osc('sine', f, t, t + 5), g = env(t, .035, 1.2, 1, 2.6); o.connect(g); send(g, snd.out, .5); });
+  birds(t + 1, snd.out); birds(t + 2.2, snd.out);
+}
+function gunshot(t) {
+  const c = snd.ctx, n = c.createBufferSource(); n.buffer = snd.white; n.start(t); n.stop(t + .6);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  const g = env(t, .5, .002, .015, .4); n.connect(lp); lp.connect(g); send(g, snd.out, 1);
+  thump(t, .5, snd.out);
+}
+function tick(t) { const o = osc('square', 1900, t, t + .05), g = env(t, .03, .001, 0, .035); o.connect(g); g.connect(snd.out); }
+/* Cues return how long the narrator waits before speaking (ms). With sound off they return 0,
+   for real and ghost steps alike, so the delay itself never tells anything. */
+const CUES = {
+  night: t => { bell(t); return 2000; },
+  wolf: t => { howl(t); howl(t + .9, 1.13, .07); return 2800; },
+  seer: t => { shimmer(t); return 1300; },
+  witch: t => { bubbles(t); return 1300; },
+  amor: t => { harp(t); return 1300; },
+  dawn: t => { dawnChord(t); return 1800; },
+  shot: t => { gunshot(t); return 1000; },
+  gong: t => { bell(t, 98, .14); return 0; },
+  tick: t => { tick(t); return 0; },
+};
+function cue(name) { return soundOn() && CUES[name] ? CUES[name](snd.ctx.currentTime + .03) : 0; }
+
+let timers = [], flow = 0;
 function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
-function clearTimers() { timers.forEach(clearTimeout); timers = []; if (G?.tick) { clearInterval(G.tick); G.tick = null; } task = null; setMoonlight(false); }
-$('#menuBtn').onclick = () => { if (!G || confirm('Laufendes Spiel abbrechen und neu starten?')) { clearTimers(); G = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); setup(); } };
+/* Run fn once the narrator is done talking, after `gap` ms, and no earlier than `min` ms from now. */
+function afterSpeech(gap, fn, min = 0) {
+  const f = flow, t0 = performance.now();
+  quiet().then(() => { if (f === flow) later(fn, Math.max(gap, min - (performance.now() - t0))); });
+}
+function clearTimers() { flow++; timers.forEach(clearTimeout); timers = []; if (G?.tick) { clearInterval(G.tick); G.tick = null; } task = null; setMoonlight(false); stopHeart(); }
+$('#menuBtn').onclick = () => { if (!G || confirm('Laufendes Spiel abbrechen und neu starten?')) { clearTimers(); G = null; stopSpeech(); setup(); } };
 
 /* ================= camera + gestures ================= */
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
@@ -318,15 +678,22 @@ function yesNo(container, html, onDone) {
 
 /* ================= screens ================= */
 function parkCam() { if (!$('#camHome').contains($('#camBox'))) $('#camHome').append($('#camBox')); }
-function screen({moon = 'moon', text = '', small = false, hint = '', body = '', speak = true}) {
+/* text: plain narrator text ("|" = pause), shown and spoken; spoken: say this instead; cue: sound before speaking */
+let screenSeq = 0;
+function screen({moon = 'moon', text = '', small = false, hint = '', body = '', speak = true, spoken = null, cue: c = ''}) {
   parkCam();
+  const seq = ++screenSeq, voiceText = spoken ?? text;
   app.innerHTML = `<div class="${moon}"></div>
-    ${text ? `<div class="narr${small ? ' sm' : ''}">${text}</div>` : ''}
+    ${text ? `<div class="narr${small ? ' sm' : ''}">${esc(shown(text))}</div>` : ''}
     ${hint ? `<div class="hint">${hint}</div>` : ''}
     <div id="body">${body}</div>
-    ${text && voiceOn ? '<button class="btn ghost" id="again" style="margin-top:26px">Nochmal vorlesen</button>' : ''}`;
-  if (text && speak) say(text.replace(/<[^>]+>/g, ''));
-  const a = $('#again'); if (a) a.onclick = () => say(text.replace(/<[^>]+>/g, ''));
+    ${voiceText && speak && voiceOn ? '<button class="btn ghost" id="again" style="margin-top:26px">Nochmal vorlesen</button>' : ''}`;
+  const d = c ? cue(c) : 0;
+  if (voiceText && speak) {
+    if (!d) say(voiceText);
+    else { lastSaid = voiceText; speech = new Promise(r => setTimeout(r, d)).then(() => { if (seq === screenSeq) return say(voiceText); }); }
+  }
+  const a = $('#again'); if (a) a.onclick = () => say(voiceText);
   window.scrollTo(0, 0);
 }
 function aliveItems(filter = () => true) { return G.players.map((p, i) => ({...p, i})).filter(p => p.alive && filter(p)).map(p => ({label:p.name, value:p.i})); }
@@ -350,6 +717,7 @@ function chooser(container, {filter = () => true, confirmText = 'Bestätigen', e
 /* ================= setup ================= */
 function setup() {
   setMoonlight(false);
+  setBed(null);
   parkCam();
   app.innerHTML = `<div class="moon"></div>
     <div class="narr">Ich bin heute euer Erzähler.</div>
@@ -367,6 +735,18 @@ function setup() {
       <label for="cScore">Mindest-Sicherheit <b id="vScore"></b></label><input type="range" id="cScore" min="0.3" max="0.95" step="0.05" value="${cfg.score}">
       <div class="rolerow" style="border:0"><div>Mondlicht<small>Heller Bildschirm beim Wählen beleuchtet die Hände</small></div><button class="switch" role="switch" aria-label="Mondlicht" aria-checked="${cfg.moonlight}" id="cMoon"></button></div>
     </details>
+    <details><summary>Stimme &amp; Klang</summary>
+      <label for="cStyle">Erzählstil</label>
+      <select id="cStyle">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${cfg.style === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <label for="cVoice">Stimme</label>
+      <select id="cVoice"></select>
+      <p class="tip">★ = hochwertige Stimme. Mehr davon: iPhone/Mac unter Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch (z. B. „Anna (Premium)“ laden), Android unter Einstellungen → Text-in-Sprache.</p>
+      <label for="cRate">Tempo <b id="vRate"></b></label><input type="range" id="cRate" min="0.7" max="1.2" step="0.02" value="${cfg.rate}">
+      <label for="cPitch">Tonhöhe <b id="vPitch"></b></label><input type="range" id="cPitch" min="0.5" max="1.4" step="0.05" value="${cfg.pitch}">
+      <div class="rolerow" style="border:0"><div>Geräusche<small>Wind, Grillen, Eule, Wolfsheulen – überdeckt nachts auch Rascheln</small></div><button class="switch" role="switch" aria-label="Geräusche" aria-checked="${cfg.sound}" id="cSound"></button></div>
+      <label for="cVol">Lautstärke Geräusche <b id="vVol"></b></label><input type="range" id="cVol" min="0" max="1" step="0.05" value="${cfg.vol}">
+      <div class="btnrow"><button class="btn ghost" id="tVoice">Stimme testen</button><button class="btn ghost" id="tNight">Nacht anhören</button></div>
+    </details>
     <div id="err" class="err"></div>
     <button class="btn" id="start">Rollen verteilen</button>`;
   const inp = $('#nm');
@@ -378,9 +758,23 @@ function setup() {
     $('#vHold').textContent = (cfg.hold / 1000).toFixed(1).replace('.', ',') + ' s';
     $('#vScore').textContent = Math.round(cfg.score * 100) + ' %';
     $('#cMoon').setAttribute('aria-checked', cfg.moonlight);
+    $('#vRate').textContent = Math.round(cfg.rate * 100) + ' %';
+    $('#vPitch').textContent = Math.round(cfg.pitch * 100) + ' %';
+    $('#vVol').textContent = Math.round(cfg.vol * 100) + ' %';
+    $('#cSound').setAttribute('aria-checked', cfg.sound);
   };
-  [['cInterval', 'interval'], ['cHold', 'hold'], ['cScore', 'score']].forEach(([id, k]) => $('#' + id).oninput = e => { cfg[k] = +e.target.value; save('ww-cfg', cfg); showCam(); });
+  [['cInterval', 'interval'], ['cHold', 'hold'], ['cScore', 'score'], ['cRate', 'rate'], ['cPitch', 'pitch'], ['cVol', 'vol']].forEach(([id, k]) => $('#' + id).oninput = e => { cfg[k] = +e.target.value; save('ww-cfg', cfg); showCam(); applyVolume(); });
   $('#cMoon').onclick = () => { cfg.moonlight = !cfg.moonlight; save('ww-cfg', cfg); showCam(); };
+  $('#cSound').onclick = () => { cfg.sound = !cfg.sound; save('ww-cfg', cfg); showCam(); applyVolume(); };
+  $('#cStyle').onchange = e => { cfg.style = e.target.value; save('ww-cfg', cfg); };
+  $('#cVoice').onchange = e => { cfg.voice = e.target.value; save('ww-cfg', cfg); findVoice(); };
+  $('#tVoice').onclick = () => { audioInit(); say(line('nightFall')); };
+  $('#tNight').onclick = () => {
+    audioInit();
+    if (snd.bedName === 'night') { setBed(null); $('#tNight').textContent = 'Nacht anhören'; return; }
+    setBed('night'); cue('wolf'); $('#tNight').textContent = 'Stopp';
+  };
+  fillVoices();
   showCam();
   $('#start').onclick = startGame;
   drawNames(); drawRoles();
@@ -401,6 +795,14 @@ function drawRoles() {
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { cfg.wolf = Math.max(1, Math.min(6, cfg.wolf + +b.dataset.w)); save('ww-cfg', cfg); drawRoles(); });
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cfg[b.dataset.k] = !cfg[b.dataset.k]; save('ww-cfg', cfg); drawRoles(); });
 }
+function fillVoices() {
+  const sel = document.getElementById('cVoice');
+  if (!sel) return;
+  const vs = germanVoices();
+  sel.innerHTML = `<option value="">Automatisch${vs[0] ? ` (${esc(vs[0].name)})` : ''}</option>` +
+    vs.map(v => `<option value="${esc(v.voiceURI)}"${cfg.voice === v.voiceURI ? ' selected' : ''}>${voiceScore(v) >= 35 ? '★ ' : ''}${esc(v.name)}</option>`).join('');
+  if (!vs.length) sel.innerHTML = '<option value="">Keine deutsche Stimme gefunden</option>';
+}
 function startGame() {
   const n = names.length, err = $('#err');
   const roles = []; for (let i = 0; i < cfg.wolf; i++) roles.push('wolf');
@@ -413,6 +815,8 @@ function startGame() {
   const r = shuffle(roles), w = shuffle(WORDS);
   G = {players:names.map((name, i) => ({name, role:r[i], word:w[i], alive:true})), night:0, lovers:null, heal:true, poison:true, hunterDone:false, tick:null};
   if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // unlock voice on iOS
+  audioInit(); // Web Audio also needs this click as user gesture
+  setBed(null);
   startCamera(); // needs this click as user gesture; runs while roles are revealed
   reveal(0);
 }
@@ -421,7 +825,7 @@ function startGame() {
 function reveal(i) {
   if (i >= G.players.length) { aim(); return; }
   const p = G.players[i];
-  screen({moon:'moon small', text:`Gib das Handy an ${esc(p.name)}.`, small:true, hint:`Spieler ${i + 1} von ${G.players.length}. Die anderen schauen weg.`, body:`<button class="btn" id="show">Ich bin ${esc(p.name)} – Rolle zeigen</button>`, speak:false});
+  screen({moon:'moon small', text:`Gib das Handy an ${p.name}.`, small:true, hint:`Spieler ${i + 1} von ${G.players.length}. Die anderen schauen weg.`, body:`<button class="btn" id="show">Ich bin ${esc(p.name)} – Rolle zeigen</button>`, speak:false});
   $('#show').onclick = () => {
     const R = ROLES[p.role];
     app.innerHTML = `<div class="card ${p.role === 'wolf' ? 'wolfcard' : ''}"><div class="emoji">${R.emoji}</div><div class="name">${R.name}</div><p>${R.desc}</p>
@@ -455,9 +859,9 @@ function nightStart() {
   if (has('seher')) steps.push('seher');
   if (has('hexe')) steps.push('hexe');
   G.steps = steps;
-  const t = pick(['Es wird Nacht in unserem Dorf. Alle schließen die Augen.', 'Die Sonne versinkt hinter den Hügeln. Das Dorf schläft ein. Alle schließen die Augen.', 'Nebel zieht auf, die Kerzen erlöschen. Alle schließen die Augen.']);
-  screen({text:t, hint:`Nacht ${G.night}`, body:wait});
-  later(nextStep, 7000);
+  screen({text:line('nightFall'), hint:`Nacht ${G.night}`, body:wait, cue:'night'});
+  setBed('night');
+  afterSpeech(2500, nextStep, 7000);
 }
 function nextStep() {
   setMoonlight(false);
@@ -465,56 +869,65 @@ function nextStep() {
   if (!s) { dawn(); return; }
   ({amor:stepAmor, lovers:stepLovers, wolf:stepWolf, seher:stepSeher, hexe:stepHexe})[s]();
 }
-/* Role is dead: call it anyway, as long as a real choice takes, so nobody notices. */
-function ghostStep(wake, sleep) {
-  screen({text:wake, body:wait});
+/* Role is dead: call it anyway, with the same cue, as long as a real choice takes, so nobody notices. */
+function ghostStep(wake, sleep, c) {
+  screen({text:wake, body:wait, cue:c});
   setMoonlight(true); // same brightness as a real choice – light shows through closed eyelids
   later(() => sleepThen(sleep), rand(14000, 26000));
 }
-function sleepThen(text) { setMoonlight(false); screen({text, body:wait}); later(nextStep, 4500); }
-function choose(text, items, onDone) { screen({text}); setMoonlight(true); scanChoice($('#body'), items, onDone); }
+function sleepThen(text) { setMoonlight(false); screen({text, body:wait}); afterSpeech(2000, nextStep, 4500); }
+function choose(text, items, onDone, c = '') { screen({text, cue:c}); setMoonlight(true); scanChoice($('#body'), items, onDone); }
 function stepAmor() {
-  choose('Amor erwacht. Wähle den ersten Menschen, der sich verlieben soll.', aliveItems(), a => {
-    choose('Und nun den zweiten.', aliveItems(p => p.i !== a), b => {
+  choose(line('amorWake'), aliveItems(), a => {
+    choose(line('amorSecond'), aliveItems(p => p.i !== a), b => {
       G.lovers = [a, b];
-      sleepThen('Amor schließt die Augen.');
+      sleepThen(line('amorSleep'));
     });
-  });
+  }, 'amor');
 }
 function stepLovers() {
   const [a, b] = G.lovers.map(i => G.players[i].word);
   // only codewords are spoken or shown, never names
-  screen({text:`${esc(a)} und ${esc(b)}, öffnet die Augen. Ihr seid verliebt. Schaut euch an – stirbt einer von euch, stirbt auch der andere.`, body:wait});
-  later(() => sleepThen('Die Verliebten schließen die Augen wieder.'), 14000);
+  screen({text:line('lovers', {a, b}), body:wait, cue:'amor'});
+  afterSpeech(7000, () => sleepThen(line('loversSleep')), 14000);
 }
 function stepWolf() {
-  const t = G.night === 1 ? 'Die Werwölfe erwachen und erkennen einander. Einigt euch lautlos auf ein Opfer.' : 'Die Werwölfe erwachen. Sie sind hungrig. Einigt euch lautlos auf ein Opfer.';
-  choose(t, aliveItems(p => p.role !== 'wolf'), v => { G.victim = v; sleepThen('Die Werwölfe sind satt und schließen die Augen.'); });
+  startHeart();
+  choose(line(G.night === 1 ? 'wolfWake1' : 'wolfWake'), aliveItems(p => p.role !== 'wolf'), v => {
+    G.victim = v; stopHeart(); sleepThen(line('wolfSleep'));
+  }, 'wolf');
 }
 function stepSeher() {
-  const wake = 'Die Seherin erwacht. Wessen Geheimnis willst du heute Nacht ergründen?';
-  if (!roleAlive('seher')) { ghostStep(wake, 'Die Seherin schläft wieder ein.'); return; }
+  const wake = line('seerWake');
+  if (!roleAlive('seher')) { ghostStep(wake, line('seerSleep'), 'seer'); return; }
   choose(wake, aliveItems(p => p.role !== 'seher'), i => {
     const p = G.players[i], R = ROLES[p.role];
     $('#body').innerHTML = `<div class="card ${p.role === 'wolf' ? 'wolfcard' : ''}"><p>${esc(p.name)} ist …</p><div class="emoji" style="margin-top:12px">${R.emoji}</div><div class="name">${R.name}</div></div>`;
-    later(() => sleepThen('Die Seherin schläft wieder ein.'), 5000);
-  });
+    later(() => sleepThen(line('seerSleep')), 5000);
+  }, 'seer');
 }
+/* The poison question is always spoken – witch alive or dead, potion left or not – otherwise
+   its absence would tell the village that the witch is gone. */
+function askPoison(body) { screen({text:line('poisonQ'), small:true, body}); setMoonlight(true); }
 function stepHexe() {
-  const wake = 'Die Hexe erwacht. Ich zeige dir, wen die Werwölfe heute Nacht gewählt haben.';
-  if (!roleAlive('hexe')) { ghostStep(wake, 'Die Hexe schläft wieder ein.'); return; }
+  const wake = line('witchWake'), sleep = () => sleepThen(line('witchSleep'));
+  if (!roleAlive('hexe')) {
+    screen({text:wake, body:wait, cue:'witch'}); setMoonlight(true);
+    later(() => { askPoison(wait); later(sleep, rand(6000, 12000)); }, rand(8000, 14000));
+    return;
+  }
   const v = G.players[G.victim];
   const hexeIdx = G.players.findIndex(p => p.role === 'hexe');
   const victimCard = `<div class="card wolfcard"><p>Opfer der Werwölfe</p><div class="name">${esc(v.name)}</div></div>`;
   const poisonPhase = () => {
-    if (!G.poison) { sleepThen('Die Hexe schläft wieder ein.'); return; }
-    screen({text:'Willst du deinen Gifttrank einsetzen?', small:true}); setMoonlight(true);
+    if (!G.poison) { askPoison('<p class="hint">Dein Gifttrank ist schon verbraucht.</p>' + wait); later(sleep, rand(5000, 9000)); return; }
+    askPoison('');
     yesNo($('#body'), '', yes => {
-      if (!yes) { sleepThen('Die Hexe schläft wieder ein.'); return; }
-      choose('Wen willst du vergiften?', aliveItems(p => p.i !== hexeIdx), t => { G.poisoned = t; G.poison = false; sleepThen('Die Hexe schläft wieder ein.'); });
+      if (!yes) { sleep(); return; }
+      choose(line('poisonWho'), aliveItems(p => p.i !== hexeIdx), t => { G.poisoned = t; G.poison = false; sleep(); });
     });
   };
-  screen({text:wake}); setMoonlight(true);
+  screen({text:wake, cue:'witch'}); setMoonlight(true);
   if (!G.heal) {
     $('#body').innerHTML = victimCard + '<p class="hint" style="margin-top:12px">Dein Heiltrank ist schon verbraucht.</p>';
     later(poisonPhase, 5000);
@@ -548,22 +961,21 @@ function dawn() {
   setMoonlight(false);
   const ids = []; if (G.victim != null && !G.healed) ids.push(G.victim); if (G.poisoned != null) ids.push(G.poisoned);
   const dead = killAll(ids);
-  const t = !dead.length
-    ? pick(['Der Morgen graut. Alle öffnen die Augen. Wie durch ein Wunder ist heute Nacht niemand gestorben.', 'Die Sonne geht auf und alle öffnen die Augen. Das Dorf atmet auf: Niemand ist gestorben.'])
-    : `Der Morgen graut. Alle öffnen die Augen. ${dead.length === 1 ? 'Heute Nacht hat es ein Opfer gegeben' : 'Heute Nacht hat es mehrere Opfer gegeben'}: ${deathSentence(dead)}.`;
-  screen({moon:'moon sun', text:dead.length ? 'Der Morgen graut. Alle öffnen die Augen.' : t, body:`${dead.length ? deathList(dead) : ''}<button class="btn" id="ok">Weiter</button>`, speak:false});
-  say(t);
+  const story = line(dead.length ? 'dawnDead' : 'dawnNone');
+  screen({moon:'moon sun', text:story, spoken:dead.length ? `${story} | ${line('deaths', {who:deathSentence(dead)})}` : story,
+    body:`${dead.length ? deathList(dead) : ''}<button class="btn" id="ok">Weiter</button>`, cue:'dawn'});
+  setBed('day');
   $('#ok').onclick = () => hunters(day);
 }
 function hunters(next) {
   const h = G.players.findIndex(p => p.role === 'jaeger' && !p.alive);
   if (h >= 0 && !G.hunterDone) {
     G.hunterDone = true;
-    screen({moon:'moon sun', text:`${esc(G.players[h].name)}, du warst der Jäger. Mit deinem letzten Atemzug legst du an. Wen nimmst du mit?`});
+    screen({moon:'moon sun', text:line('hunter', {n:G.players[h].name})});
     chooser($('#body'), {confirmText:'Schießen', onDone:t => {
       const dead = killAll([t]);
-      screen({moon:'moon sun', text:'Ein Schuss hallt durchs Dorf.', body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', speak:false});
-      say(`Ein Schuss hallt durchs Dorf. Getroffen: ${deathSentence(dead)}.`);
+      const s = line('shot', {who:deathSentence(dead)});
+      screen({moon:'moon sun', text:firstPart(s), spoken:s, body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', cue:'shot'});
       $('#ok').onclick = () => hunters(next);
     }});
 
@@ -586,7 +998,7 @@ function winner() {
 /* ================= day ================= */
 function day() {
   const mins = cfg.discussion;
-  screen({moon:'moon sun', text:'Das Dorf versammelt sich auf dem Marktplatz. Wer von euch ist ein Werwolf? Diskutiert!', body:
+  screen({moon:'moon sun', text:line('dayStart'), body:
     statusBar() + (mins ? `<div class="timer" id="tm">${mins}:00</div><button class="btn ghost" id="tstart">Timer starten</button>` : '') + '<button class="btn" id="vote">Zur Abstimmung</button>'});
   if (mins) {
     let left = mins * 60;
@@ -595,26 +1007,27 @@ function day() {
       G.tick = setInterval(() => {
         left--; const el = $('#tm'); if (!el) { clearInterval(G.tick); return; }
         el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-        if (left === 30) say('Noch dreißig Sekunden.');
-        if (left <= 0) { clearInterval(G.tick); G.tick = null; say('Die Zeit ist um. Es wird abgestimmt.'); }
+        if (left === 30) say(line('thirty'));
+        if (left > 0 && left <= 10) cue('tick');
+        if (left <= 0) { clearInterval(G.tick); G.tick = null; cue('gong'); say(line('timeUp')); }
       }, 1000);
     };
   }
   $('#vote').onclick = () => { clearTimers(); vote(); };
 }
 function vote() {
-  screen({moon:'moon sun', text:'Zeigt auf drei alle gleichzeitig auf die Person, die ihr verdächtigt. Eins, zwei, drei!', hint:'Tippt danach an, wen die Mehrheit gewählt hat.'});
+  screen({moon:'moon sun', text:line('vote'), hint:'Tippt danach an, wen die Mehrheit gewählt hat.'});
   chooser($('#body'), {confirmText:'Ans Dorf ausliefern', extra:[{label:'Unentschieden – heute stirbt niemand', value:null}], onDone:t => {
     if (t === null || t === undefined) {
-      screen({moon:'moon sun', text:'Das Dorf kann sich nicht einigen. Heute wird niemand verurteilt.', body:'<button class="btn" id="ok">Die Nacht kommt</button>'});
+      screen({moon:'moon sun', text:line('undecided'), body:'<button class="btn" id="ok">Die Nacht kommt</button>'});
       $('#ok').onclick = nightStart;
       return;
     }
     const dead = killAll([t]);
-    screen({moon:'moon sun', text:'Das Dorf hat entschieden.', body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', speak:false});
-    say(`Das Dorf hat entschieden. ${deathSentence(dead)} ${dead.length > 1 ? 'müssen' : 'muss'} das Dorf für immer verlassen.`);
+    const s = line('verdict', {who:deathSentence(dead), must:dead.length > 1 ? 'müssen' : 'muss'});
+    screen({moon:'moon sun', text:firstPart(s), spoken:s, body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', cue:'gong'});
     $('#ok').onclick = () => hunters(() => {
-      screen({text:'Die Sonne geht unter.', body:'<button class="btn" id="n">Die Nacht beginnt</button>', speak:false});
+      screen({text:line('sunset'), body:'<button class="btn" id="n">Die Nacht beginnt</button>'});
       $('#n').onclick = nightStart;
     });
   }});
@@ -622,13 +1035,9 @@ function vote() {
 
 /* ================= end ================= */
 function end(w) {
-  const T = {
-    dorf:'Der letzte Werwolf ist tot. Das Dorf hat gewonnen!',
-    wolf:'Die Werwölfe sind in der Überzahl und fallen über die letzten Dorfbewohner her. Die Werwölfe haben gewonnen!',
-    love:'Nur noch die beiden Verliebten sind übrig. Die Liebe hat gesiegt!',
-    none:'Niemand ist übrig. Stille liegt über dem Dorf.',
-  }[w];
-  screen({moon:w === 'wolf' ? 'moon' : 'moon sun', text:T, body:
+  const T = line({dorf:'endDorf', wolf:'endWolf', love:'endLove', none:'endNone'}[w]);
+  setBed(null);
+  screen({moon:w === 'wolf' ? 'moon' : 'moon sun', text:T, cue:{dorf:'dawn', wolf:'wolf', love:'amor', none:'gong'}[w], body:
     `<h2>Die Rollen</h2><ul class="deaths">${G.players.map((p, i) => `<li style="${p.alive ? '' : 'opacity:.55'}">${esc(p.name)}${G.lovers && G.lovers.includes(i) ? ' 💘' : ''}<span>${ROLES[p.role].emoji} ${ROLES[p.role].name} · Zeichen ${esc(p.word)}${p.alive ? ' – überlebt' : ''}</span></li>`).join('')}</ul>
      <button class="btn" id="again2">Nochmal mit denselben Spielern</button>`});
   $('#again2').onclick = () => { G = null; setup(); };
