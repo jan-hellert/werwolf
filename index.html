@@ -154,7 +154,7 @@ let G = null;
    Timeline of speech, cues, camera frames and gestures, live stats, a one-tap repro ("Wahl testen")
    and switches to rule out one suspect at a time. Remove with: grep -n DEBUG-ios1 */
 const D = {on:/[?&]debug\b/.test(location.search), t0:performance.now(), log:[], raf:0, frames:0, recMs:0, recMax:0, recErr:0, hands:0, gest:'None',
-  run:null, flags:{camVisible:false, oneUtt:false, noCancel:false, ...load('ww-dbg', {})}}; // DEBUG-ios1
+  run:null, flags:{camVisible:false, oneUtt:false, noCancel:false, session:'playback', ...load('ww-dbg', {})}}; // DEBUG-ios1
 function dbg(msg) { // DEBUG-ios1
   if (!D.on) return;
   const line = `${((performance.now() - D.t0) / 1000).toFixed(2).padStart(7)} ${msg}`;
@@ -167,7 +167,7 @@ if (D.on) { // DEBUG-ios1
     #wwdbg button{font:11px ui-monospace,monospace;background:#222;color:#ddd;border:1px solid #555;border-radius:6px;padding:5px 7px}#wwdbg button.on{background:#264;color:#fff}
     #camHome.dbgshow{display:block;position:fixed;top:8px;right:8px;width:110px;z-index:98}#camHome.dbgshow .cam{margin:0}</style>`);
   document.body.insertAdjacentHTML('beforeend', `<div id="wwdbg"><pre id="dbgStat"></pre><div class="b">
-    <button data-f="camVisible">Kamera nachts sichtbar</button><button data-f="oneUtt">Sprache am Stück</button><button data-f="noCancel">ohne cancel()</button>
+    <button data-f="camVisible">Kamera nachts sichtbar</button><button data-f="oneUtt">Sprache am Stück</button><button data-f="noCancel">ohne cancel()</button><button id="dbgSess"></button><button id="dbgFx"></button>
     <button id="dbgCopy">Log kopieren</button><button id="dbgClear">Leeren</button></div><pre id="dbgLog"></pre></div>`);
   const paint = () => document.querySelectorAll('#wwdbg [data-f]').forEach(b => b.classList.toggle('on', !!D.flags[b.dataset.f]));
   document.querySelectorAll('#wwdbg [data-f]').forEach(b => b.onclick = () => { D.flags[b.dataset.f] = !D.flags[b.dataset.f]; save('ww-dbg', D.flags); paint(); dbg('flag ' + b.dataset.f + '=' + D.flags[b.dataset.f]); parkCam(); });
@@ -178,6 +178,17 @@ if (D.on) { // DEBUG-ios1
     navigator.clipboard.writeText(text).then(() => dbg('copied ' + D.log.length + ' lines'), () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;inset:10%;z-index:100'; document.body.append(ta); ta.select(); });
   };
   document.addEventListener('visibilitychange', () => dbg('visibility ' + document.visibilityState));
+  // audio session type is the prime suspect: cycle it live (applies immediately) and log its state changes
+  const SESS = ['playback', 'auto', 'play-and-record', 'ambient'], AS = navigator.audioSession;
+  const paintSess = () => { document.getElementById('dbgSess').textContent = 'Session: ' + (AS ? D.flags.session : 'n/a'); document.getElementById('dbgFx').textContent = 'Geräusche ' + (cfg.sound ? 'an' : 'aus'); };
+  document.getElementById('dbgSess').onclick = () => {
+    D.flags.session = SESS[(SESS.indexOf(D.flags.session) + 1) % SESS.length]; save('ww-dbg', D.flags);
+    try { if (AS) AS.type = D.flags.session; } catch (e) { dbg('session set failed ' + e.message); }
+    dbg('flag session=' + D.flags.session + ' → type ' + AS?.type); paintSess();
+  };
+  document.getElementById('dbgFx').onclick = () => { cfg.sound = !cfg.sound; save('ww-cfg', cfg); applyVolume(); if (!cfg.sound) setBed(null); dbg('flag sound=' + cfg.sound); paintSess(); };
+  if (AS) AS.addEventListener?.('statechange', () => dbg('audioSession state ' + AS.state + ' (type ' + AS.type + ')'));
+  paintSess();
   window.addEventListener('error', e => dbg('JS ERROR ' + e.message));
   window.addEventListener('unhandledrejection', e => dbg('REJECTION ' + (e.reason?.message || e.reason)));
   setInterval(() => {
@@ -185,7 +196,7 @@ if (D.on) { // DEBUG-ios1
     document.getElementById('dbgStat').textContent =
       `raf/s ${D.raf * 2}  frames/s ${D.frames * 2}  recog ${D.frames ? (D.recMs / D.frames).toFixed(0) : '-'}ms max ${D.recMax.toFixed(0)}  err ${D.recErr}\n` +
       `video paused=${v?.paused} rs=${v?.readyState} t=${v?.currentTime.toFixed(1)}  track ${tr ? (tr.readyState + (tr.muted ? ' MUTED' : '')) : '-'}  hands ${D.hands} gest ${D.gest}\n` +
-      `audio ${snd.ctx?.state || '-'}  tts speaking=${s?.speaking} pending=${s?.pending}  task ${task ? 'yes' : 'no'}  cam ${cam.live ? 'live' : cam.error || 'off'}`;
+      `audio ${snd.ctx?.state || '-'}  session ${navigator.audioSession ? navigator.audioSession.type + '/' + navigator.audioSession.state : 'n/a'}  tts speaking=${s?.speaking} pending=${s?.pending}  task ${task ? 'yes' : 'no'}  cam ${cam.live ? 'live' : cam.error || 'off'}`;
     D.raf = 0; D.frames = 0; D.recMs = 0; D.recMax = 0;
   }, 500);
 }
@@ -389,7 +400,7 @@ function audioInit() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   if (!snd.ctx) {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iOS: play despite the silent switch
+    try { if (navigator.audioSession) navigator.audioSession.type = D.on ? D.flags.session : 'playback'; } catch {} // iOS: play despite the silent switch; DEBUG-ios1 flag
     const c = snd.ctx = new AC();
     dbg('audio ctx created, state ' + c.state); c.onstatechange = () => dbg('audio ctx state ' + c.state); // DEBUG-ios1
     snd.out = c.createGain(); snd.out.connect(c.destination);
