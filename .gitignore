@@ -2,3 +2,8 @@
 .claude/settings.local.json
 .playwright-mcp/
 NOTES.md
+node_modules/
+dist/
+.piper/
+test-results/
+playwright-report/

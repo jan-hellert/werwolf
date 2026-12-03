@@ -1,0 +1,29 @@
+{
+  "name": "werwolf",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Werewolf narrator for one phone: voice, ambience and hand-gesture choices at night",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "lines": "tsx scripts/export-lines.ts",
+    "voice": "bash scripts/render-voice.sh"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tsconfig/svelte": "5.0.9",
+    "fast-check": "4.11.0",
+    "svelte": "5.60.1",
+    "svelte-check": "4.7.9",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
