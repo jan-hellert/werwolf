@@ -372,7 +372,7 @@ function say(text) {
       const go = why => { if (done) return; done = true; dbg(`  #${token}.${k} ${why}`); clearTimeout(guard); setTimeout(() => next(k + 1), k < parts.length - 1 ? PAUSE : 0); }; // DEBUG-ios1 why
       // some engines (notably iOS) occasionally never fire onend: fall back to an estimate of the spoken length
       const guard = setTimeout(() => go('GUARD (no onend)'), parts[k].length * 80 / cfg.rate + 2500);
-      u.onend = () => go('end'); u.onerror = e => go('error ' + e.error);
+      u.onend = () => { go('end'); keepAlive(); }; u.onerror = e => go('error ' + e.error);
       u.onstart = () => { dbg(`  #${token}.${k} start`); dbgMark('speech start'); }; // DEBUG-ios1
       dbg(`  #${token}.${k} speak()`); // DEBUG-ios1
       speechSynthesis.speak(u);
@@ -412,7 +412,8 @@ function audioInit() {
   }
   if (snd.ctx.state !== 'running') snd.ctx.resume().catch(() => {});
 }
-const soundOn = () => !!snd.ctx && voiceOn && cfg.sound;
+// only while running: sounds scheduled on an interrupted context would play late, over the narrator
+const soundOn = () => !!snd.ctx && snd.ctx.state === 'running' && voiceOn && cfg.sound;
 function applyVolume() { if (snd.ctx) snd.out.gain.setTargetAtTime(voiceOn && cfg.sound ? cfg.vol : 0, snd.ctx.currentTime, .1); }
 function duck(on) { if (snd.ctx) snd.bus.gain.setTargetAtTime(on ? .3 : 1, snd.ctx.currentTime, on ? .15 : .8); }
 function noiseBuf(sec, brown) {
@@ -635,6 +636,7 @@ async function startCamera() {
     await loadModel();
     $('#overlay').width = video.videoWidth; $('#overlay').height = video.videoHeight;
     try { await navigator.wakeLock?.request('screen'); } catch {}
+    video.addEventListener('pause', keepAlive);
     cam.live = true; cam.error = '';
     camStatus('an', 'live');
     requestAnimationFrame(loop);
@@ -647,6 +649,23 @@ async function startCamera() {
     return false;
   }
 }
+/* iOS treats speech synthesis as an audio interruption: it pauses the camera <video> (no new frames,
+   so no gestures) and interrupts the AudioContext (no ambience), and resumes neither. Restart both
+   on the video's pause event, after each utterance and every half second as a fallback. */
+const alive = {video:false, audio:false, last:''};
+function keepAlive() {
+  const v = $('#video'), note = m => { if (m !== alive.last) { alive.last = m; dbg(m); } };
+  if (cam.live && v.paused && !alive.video) {
+    alive.video = true;
+    v.play().then(() => note('video resumed'), e => note('video resume failed: ' + e.name)).finally(() => { alive.video = false; });
+  }
+  const ctx = snd.ctx;
+  if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !alive.audio) {
+    alive.audio = true;
+    ctx.resume().then(() => note('audio resumed → ' + ctx.state), e => note('audio resume failed: ' + e.name)).finally(() => { alive.audio = false; });
+  }
+}
+setInterval(keepAlive, 500);
 function feed(g, t) {
   if (g === 'None' && stab.name !== 'None' && t - stab.lastSeen < DROPOUT_GRACE) return t - stab.since;
   if (g !== 'None') stab.lastSeen = t;
