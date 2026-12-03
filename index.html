@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werwolf – Der Erzähler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#121729; --surface:#1b2238; --ink:#e8e2cf; --muted:#959cb4; --line:#2e3756;
+  --amber:#e0a43a; --amber-ink:#1a1408; --blood:#d5554f; --ok:#7fb27a;
+  --moon:#efe6c8; --moon-glow:rgba(239,230,200,.35); --sel:#3a3320;
+  color-scheme:dark;
+}
+/* "moonlight": bright screen during night choices, lights the players' hands for the camera */
+body.moonlight{ --bg:#efeadb; --surface:#fffdf6; --ink:#1d2238; --muted:#5b627a; --line:#cfc8b4; --amber:#9a5c0c; --amber-ink:#fff; --sel:#f3e3c2; color-scheme:light; }
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;min-height:100vh;accent-color:var(--amber);transition:background .5s}
+.wrap{max-width:560px;margin:0 auto;padding:16px 18px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+header .t{font-family:"IM Fell English",Georgia,serif;font-size:20px}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:36px}
+.iconbtn.live{color:var(--ok);border-color:var(--ok)}
+.iconbtn.err{color:var(--blood);border-color:var(--blood)}
+.moon{width:92px;height:92px;border-radius:50%;margin:18px auto 14px;background:radial-gradient(circle at 38% 35%,var(--moon),color-mix(in srgb,var(--moon) 70%,#888) 75%);box-shadow:0 0 50px 14px var(--moon-glow);position:relative}
+.moon::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 70% 60%,rgba(0,0,0,.12) 0 9%,transparent 10%),radial-gradient(circle at 35% 70%,rgba(0,0,0,.09) 0 6%,transparent 7%)}
+.moon.sun{background:radial-gradient(circle,#ffd77a,#f0a63a);box-shadow:0 0 60px 18px rgba(240,166,58,.4)}
+.moon.sun::after{display:none}
+.moon.small{width:56px;height:56px;box-shadow:0 0 30px 8px var(--moon-glow)}
+.narr{font-family:"IM Fell English",Georgia,serif;font-size:27px;line-height:1.3;text-align:center;margin:8px 0 18px;text-wrap:balance}
+.narr.sm{font-size:22px}
+.hint{color:var(--muted);text-align:center;font-size:15px;margin:-6px 0 18px}
+h2{font-family:"IM Fell English",Georgia,serif;font-weight:400;font-size:24px;margin:22px 0 10px}
+.btn{display:block;width:100%;padding:15px 18px;border-radius:14px;border:none;background:var(--amber);color:var(--amber-ink);font:700 18px "Alegreya Sans",sans-serif;cursor:pointer;margin-top:12px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.iconbtn:focus-visible,.pick:focus-visible,.chip:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center}
+.btnrow{display:flex;gap:10px}.btnrow .btn{flex:1}
+input[type=text]{flex:1;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+input[type=range]{width:100%}
+.names{list-style:none;padding:0;margin:12px 0 0}
+.names li{display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}
+.names button{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 8px}
+.roleset{border-top:1px solid var(--line)}
+.rolerow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.rolerow small{display:block;color:var(--muted);font-size:14px}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:20px;cursor:pointer}
+.switch{width:52px;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--surface);position:relative;cursor:pointer;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:.2s}
+.switch[aria-checked=true]{background:var(--amber);border-color:var(--amber)}
+.switch[aria-checked=true]::after{left:25px;background:var(--amber-ink)}
+details{border-bottom:1px solid var(--line);padding:4px 0 12px}
+summary{cursor:pointer;padding:10px 0;font-weight:500}
+details label{display:block;margin:10px 0 2px;font-size:15px;color:var(--muted)}
+details label b{color:var(--ink);font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick{padding:14px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 17px "Alegreya Sans",sans-serif;cursor:pointer;text-align:center}
+.pick[aria-pressed=true]{background:var(--sel);border-color:var(--amber);font-weight:700}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:26px 20px;text-align:center;margin:10px 0}
+.card .emoji{font-size:64px;line-height:1}
+.card .name{font-family:"IM Fell English",Georgia,serif;font-size:34px;margin:10px 0 6px}
+.card p{color:var(--muted);margin:0}
+.card .word{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.card .word b{display:block;font:400 30px "IM Fell English",Georgia,serif;color:var(--amber)}
+.wolfcard .name{color:var(--blood)}
+.deaths{list-style:none;padding:0;margin:0 0 6px;text-align:center}
+.deaths li{font-family:"IM Fell English",Georgia,serif;font-size:24px;padding:6px 0}
+.deaths li span{display:block;font-family:"Alegreya Sans",sans-serif;font-size:15px;color:var(--muted)}
+.err{color:var(--blood);font-size:15px;margin-top:8px;text-align:center}
+.timer{font-family:"IM Fell English",Georgia,serif;font-size:56px;text-align:center;margin:4px 0}
+.status{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0 14px}
+.status span{font-size:14px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.status span.d{text-decoration:line-through;opacity:.5}
+.wait{display:flex;justify-content:center;gap:8px;margin:20px 0}
+.wait i{width:10px;height:10px;border-radius:50%;background:var(--muted);animation:b 1.4s infinite}
+.wait i:nth-child(2){animation-delay:.2s}.wait i:nth-child(3){animation-delay:.4s}
+@keyframes b{0%,80%,100%{opacity:.2}40%{opacity:1}}
+
+/* gesture choice */
+.scan{text-align:center}
+.big{font:400 clamp(44px,13vw,72px)/1.05 "IM Fell English",Georgia,serif;margin:6px 0;min-height:1.1em;text-wrap:balance}
+.big.cand{color:var(--amber)}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin:10px auto 0;max-width:280px}
+.bar i{display:block;height:100%;width:0;background:var(--amber)}
+.ring{width:72px;height:72px;margin:14px auto 0;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:7}
+.ring .bg{stroke:var(--line)}
+.ring .fg{stroke:var(--amber);stroke-linecap:round}
+.ring .fg.palm{stroke:var(--blood)}
+.ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:26px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:16px}
+.chip{font:15px "Alegreya Sans",sans-serif;padding:6px 12px;min-height:36px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.chip.on{border-color:var(--amber);color:var(--ink)}
+.gest{color:var(--muted);font-size:15px;margin-top:12px}
+.cam{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3;margin:14px 0}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#camHome{display:none}
+@media (prefers-reduced-motion:reduce){.wait i{animation:none;opacity:.6}body{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="t">Werwolf</div>
+    <div class="row">
+      <button class="iconbtn" id="camBtn" aria-label="Kamerastatus">📷 aus</button>
+      <button class="iconbtn" id="voiceBtn" aria-label="Stimme an oder aus">🔊</button>
+      <button class="iconbtn" id="menuBtn">Neu starten</button>
+    </div>
+  </header>
+  <main id="app"></main>
+  <div id="camHome"><div class="cam" id="camBox"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div></div>
+</div>
+<script type="module">
+import { FilesetResolver, GestureRecognizer } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs';
+
+const ROLES = {
+  wolf:   {name:'Werwolf',      emoji:'🐺', desc:'Jede Nacht wählt ihr Werwölfe gemeinsam ein Opfer. Ihr gewinnt, wenn ihr so viele seid wie die übrigen Dorfbewohner.'},
+  dorf:   {name:'Dorfbewohner', emoji:'🧑‍🌾', desc:'Keine besondere Fähigkeit – nur deine Menschenkenntnis. Finde die Werwölfe und stimme sie aus dem Dorf.'},
+  seher:  {name:'Seherin',      emoji:'🔮', desc:'Jede Nacht darfst du die wahre Rolle eines Mitspielers sehen.'},
+  hexe:   {name:'Hexe',         emoji:'🧪', desc:'Du hast einen Heiltrank und einen Gifttrank, jeden nur einmal im ganzen Spiel.'},
+  jaeger: {name:'Jäger',        emoji:'🏹', desc:'Wenn du stirbst, nimmst du mit deinem letzten Schuss einen Spieler deiner Wahl mit in den Tod.'},
+  amor:   {name:'Amor',         emoji:'💘', desc:'In der ersten Nacht verliebst du zwei Spieler. Stirbt einer, stirbt der andere vor Kummer.'},
+};
+// secret codewords: the narrator's private address for each player at night; chosen to sound distinct when spoken
+const WORDS = ['Eule','Fuchs','Dachs','Rabe','Hirsch','Igel','Luchs','Otter','Biber','Falke','Kröte','Wiesel','Hase','Bär','Elster','Schwan','Maus','Specht','Ziege','Lachs'];
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const rand = (a, b) => a + Math.random() * (b - a);
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const wait = '<div class="wait"><i></i><i></i><i></i></div>';
+
+function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+let names = load('ww-names', []);
+let cfg = {wolf:2, seher:true, hexe:true, jaeger:true, amor:true, discussion:3, interval:2000, hold:700, score:0.6, moonlight:true, ...load('ww-cfg', {})};
+let voiceOn = load('ww-voice', true);
+let G = null;
+
+/* ================= voice ================= */
+let deVoice = null, lastSaid = '';
+function findVoice() { if (!('speechSynthesis' in window)) return; const v = speechSynthesis.getVoices(); deVoice = v.find(x => /^de/i.test(x.lang) && /google|anna|petra|helena|katja/i.test(x.name)) || v.find(x => /^de/i.test(x.lang)) || null; }
+if ('speechSynthesis' in window) { findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
+function say(text) {
+  lastSaid = text;
+  if (!voiceOn || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[„“”]/g, ''));
+  u.lang = 'de-DE'; u.rate = .92; u.pitch = .85; if (deVoice) u.voice = deVoice;
+  speechSynthesis.speak(u);
+}
+function updVoiceBtn() { $('#voiceBtn').textContent = voiceOn ? '🔊' : '🔇'; }
+$('#voiceBtn').onclick = () => { voiceOn = !voiceOn; save('ww-voice', voiceOn); updVoiceBtn(); if (!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel(); else if (lastSaid) say(lastSaid); };
+updVoiceBtn();
+
+let timers = [];
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+function clearTimers() { timers.forEach(clearTimeout); timers = []; if (G?.tick) { clearInterval(G.tick); G.tick = null; } task = null; setMoonlight(false); }
+$('#menuBtn').onclick = () => { if (!G || confirm('Laufendes Spiel abbrechen und neu starten?')) { clearTimers(); G = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); setup(); } };
+
+/* ================= camera + gestures ================= */
+const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+const ICON = {Thumb_Up:'👍', Open_Palm:'✋'};
+const RING = 195.8; // 2·π·31
+const DROPOUT_GRACE = 200;
+const CONFIRM_TIMEOUT = 10000;
+const cam = {rec:null, modelPromise:null, live:false, error:'', lastT:-1};
+const stab = {name:'None', since:0, lastSeen:0, fired:false};
+let task = null; // {started, onGesture(g, startedAt, now), tick(now)}
+
+function camStatus(text, cls = '') { const b = $('#camBtn'); b.textContent = '📷 ' + text; b.className = 'iconbtn ' + cls; }
+function loadModel() {
+  if (cam.modelPromise) return cam.modelPromise;
+  cam.modelPromise = (async () => {
+    const fileset = await FilesetResolver.forVisionTasks(WASM);
+    const opts = delegate => ({baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numHands:4});
+    try { cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('GPU')); }
+    catch { cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('CPU')); }
+  })();
+
+  return cam.modelPromise;
+}
+async function startCamera() {
+  if (cam.live) return true;
+  camStatus('lädt …');
+  try {
+    if (!window.isSecureContext) throw new Error('Kamera braucht HTTPS oder localhost');
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}, audio:false});
+    const video = $('#video');
+    video.srcObject = stream;
+    await video.play();
+    await loadModel();
+    $('#overlay').width = video.videoWidth; $('#overlay').height = video.videoHeight;
+    try { await navigator.wakeLock?.request('screen'); } catch {}
+    cam.live = true; cam.error = '';
+    camStatus('an', 'live');
+    requestAnimationFrame(loop);
+
+    return true;
+  } catch (e) {
+    cam.error = e?.name === 'NotAllowedError' ? 'Kamera-Zugriff verweigert' : (e?.message || String(e));
+    camStatus('Fehler', 'err');
+
+    return false;
+  }
+}
+function feed(g, t) {
+  if (g === 'None' && stab.name !== 'None' && t - stab.lastSeen < DROPOUT_GRACE) return t - stab.since;
+  if (g !== 'None') stab.lastSeen = t;
+  if (g !== stab.name) { stab.name = g; stab.since = t; stab.fired = false; }
+  const held = t - stab.since;
+  if (g !== 'None' && !stab.fired && held >= cfg.hold) {
+    stab.fired = true;
+    // a gesture already held before the task began (e.g. the last thumb of the previous role) never counts
+    if (task && stab.since >= task.started) task.onGesture(g, stab.since, t);
+  }
+
+  return held;
+}
+function loop() {
+  const now = performance.now(), video = $('#video');
+  if (cam.rec && video.readyState >= 2 && video.currentTime !== cam.lastT) {
+    cam.lastT = video.currentTime;
+    const result = cam.rec.recognizeForVideo(video, now);
+    let best = 'None', bestScore = 0;
+    for (const cats of result.gestures) {
+      const c = cats[0];
+      if (c && ICON[c.categoryName] && c.score >= cfg.score && c.score > bestScore) { best = c.categoryName; bestScore = c.score; }
+    }
+    const held = feed(best, now);
+    const fg = document.getElementById('ringFg');
+    if (fg) {
+      const active = task && stab.name !== 'None' && !stab.fired && stab.since >= task.started;
+      fg.setAttribute('stroke-dashoffset', RING * (1 - (active ? Math.min(1, held / cfg.hold) : 0)));
+      fg.classList.toggle('palm', stab.name === 'Open_Palm');
+      document.getElementById('ringIcon').textContent = active ? ICON[stab.name] : '';
+    }
+    drawHands(result);
+  }
+  task?.tick?.(now);
+  requestAnimationFrame(loop);
+}
+function drawHands(result) {
+  const c = $('#overlay'), x = c.getContext('2d');
+  x.clearRect(0, 0, c.width, c.height);
+  if ($('#camHome').contains(c)) return;
+  x.fillStyle = '#e0a43a';
+  for (const hand of result.landmarks) for (const p of hand) { x.beginPath(); x.arc(p.x * c.width, p.y * c.height, 4, 0, 7); x.fill(); }
+}
+function setMoonlight(on) { document.body.classList.toggle('moonlight', on && cfg.moonlight); }
+const ringHtml = `<div class="ring" aria-hidden="true"><svg viewBox="0 0 72 72"><circle class="bg" cx="36" cy="36" r="31"/><circle class="fg" id="ringFg" cx="36" cy="36" r="31" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><span id="ringIcon"></span></div>`;
+
+/* Choose one item by scan: names light up in turn, 👍 proposes, 👍 again confirms, ✋ cancels. Tapping a chip is the fallback. */
+function scanChoice(container, items, onDone) {
+  let phase = 'scan', start = 0, cand = -1, until = 0;
+  container.innerHTML = `<div class="scan"><div class="big" id="sName"></div><div class="bar"><i id="sBar"></i></div>${ringHtml}
+    <div class="gest" id="sHint"></div>
+    <div class="chips">${items.map((it, i) => `<button class="chip" data-i="${i}">${esc(it.label)}</button>`).join('')}</div>
+    <div class="btnrow" id="sAct" hidden><button class="btn" id="sYes">Ja</button><button class="btn ghost" id="sNo">Nein</button></div></div>`;
+  const idxAt = t => Math.floor(Math.max(0, t - start) / cfg.interval) % items.length;
+  const rescan = (from = 0) => {
+    phase = 'scan'; start = performance.now() - from * cfg.interval;
+    $('#sName').className = 'big'; $('#sAct').hidden = true;
+    $('#sHint').textContent = cam.live ? '👍 Daumen hoch, wenn der richtige Name leuchtet' : 'Kamera aus – tippe den Namen an';
+  };
+  const propose = i => {
+    phase = 'confirm'; cand = i; until = performance.now() + CONFIRM_TIMEOUT;
+    $('#sName').textContent = items[i].label + '?'; $('#sName').className = 'big cand'; $('#sAct').hidden = false;
+    $('#sBar').style.width = '0';
+    $('#sHint').textContent = cam.live ? 'Hand kurz runter – dann 👍 bestätigt, ✋ bricht ab' : '';
+    markChip(i);
+  };
+  const markChip = i => container.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.i === i));
+  const finish = () => { task = null; onDone(items[cand].value); };
+  const cancel = () => rescan(Math.max(0, cand - 1));
+  task = {
+    started: performance.now(),
+    onGesture(g, startedAt) {
+      if (phase === 'scan' && g === 'Thumb_Up') propose(idxAt(startedAt));
+      else if (phase === 'confirm' && g === 'Thumb_Up') finish();
+      else if (phase === 'confirm' && g === 'Open_Palm') cancel();
+    },
+    tick(now) {
+      if (phase === 'scan' && cam.live) {
+        const i = idxAt(now);
+        if ($('#sName').dataset.i !== String(i)) { $('#sName').dataset.i = i; $('#sName').textContent = items[i].label; markChip(i); }
+        $('#sBar').style.width = (((now - start) % cfg.interval) / cfg.interval * 100) + '%';
+      }
+      if (phase === 'confirm' && now > until) cancel();
+    },
+  };
+  container.querySelectorAll('.chip').forEach(c => c.onclick = () => propose(+c.dataset.i));
+  $('#sYes').onclick = finish;
+  $('#sNo').onclick = cancel;
+  rescan();
+  if (!cam.live) $('#sName').textContent = '…';
+}
+/* Yes/no by gesture: 👍 yes, ✋ no. */
+function yesNo(container, html, onDone) {
+  container.innerHTML = `${html}${ringHtml}<div class="gest">${cam.live ? '👍 ja &nbsp;·&nbsp; ✋ nein' : ''}</div>
+    <div class="btnrow"><button class="btn" id="ynYes">Ja</button><button class="btn ghost" id="ynNo">Nein</button></div>`;
+  const done = v => { task = null; onDone(v); };
+  task = {started: performance.now(), onGesture(g) { done(g === 'Thumb_Up'); }};
+  $('#ynYes').onclick = () => done(true);
+  $('#ynNo').onclick = () => done(false);
+}
+
+/* ================= screens ================= */
+function parkCam() { if (!$('#camHome').contains($('#camBox'))) $('#camHome').append($('#camBox')); }
+function screen({moon = 'moon', text = '', small = false, hint = '', body = '', speak = true}) {
+  parkCam();
+  app.innerHTML = `<div class="${moon}"></div>
+    ${text ? `<div class="narr${small ? ' sm' : ''}">${text}</div>` : ''}
+    ${hint ? `<div class="hint">${hint}</div>` : ''}
+    <div id="body">${body}</div>
+    ${text && voiceOn ? '<button class="btn ghost" id="again" style="margin-top:26px">Nochmal vorlesen</button>' : ''}`;
+  if (text && speak) say(text.replace(/<[^>]+>/g, ''));
+  const a = $('#again'); if (a) a.onclick = () => say(text.replace(/<[^>]+>/g, ''));
+  window.scrollTo(0, 0);
+}
+function aliveItems(filter = () => true) { return G.players.map((p, i) => ({...p, i})).filter(p => p.alive && filter(p)).map(p => ({label:p.name, value:p.i})); }
+function statusBar() { return `<div class="status">${G.players.map(p => `<span class="${p.alive ? '' : 'd'}">${esc(p.name)}</span>`).join('')}</div>`; }
+/* Daytime choice by touch (everyone has their eyes open, so tapping gives nothing away). */
+function chooser(container, {filter = () => true, confirmText = 'Bestätigen', extra = [], onDone}) {
+  let sel = null;
+  const list = G.players.map((p, i) => ({...p, i})).filter(p => p.alive && filter(p));
+  container.innerHTML = `<div class="grid">${list.map(p => `<button class="pick" data-i="${p.i}" aria-pressed="false">${esc(p.name)}</button>`).join('')}</div>
+    <button class="btn" id="ok" disabled>${confirmText}</button>
+    ${extra.map((e, k) => `<button class="btn ghost" data-x="${k}">${e.label}</button>`).join('')}`;
+  container.querySelectorAll('.pick').forEach(b => b.onclick = () => {
+    sel = +b.dataset.i;
+    container.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', +x.dataset.i === sel));
+    container.querySelector('#ok').disabled = false;
+  });
+  container.querySelector('#ok').onclick = () => onDone(sel);
+  container.querySelectorAll('[data-x]').forEach(b => b.onclick = () => onDone(extra[+b.dataset.x].value));
+}
+
+/* ================= setup ================= */
+function setup() {
+  setMoonlight(false);
+  parkCam();
+  app.innerHTML = `<div class="moon"></div>
+    <div class="narr">Ich bin heute euer Erzähler.</div>
+    <div class="hint">Nachts wählt ihr per Handzeichen in die Kamera – niemand muss das Handy berühren.</div>
+    <h2>Mitspieler</h2>
+    <div class="row"><input type="text" id="nm" placeholder="Name eingeben" maxlength="20" autocomplete="off"><button class="btn" id="add" style="width:auto;margin:0;padding:13px 18px">Hinzufügen</button></div>
+    <ul class="names" id="list"></ul>
+    <h2>Rollen</h2>
+    <div class="roleset" id="roles"></div>
+    <div class="rolerow"><div>Diskussionszeit am Tag<small>Minuten, 0 = ohne Timer</small></div>
+      <div class="stepper"><button data-d="-1" aria-label="weniger">−</button><b id="disc">${cfg.discussion}</b><button data-d="1" aria-label="mehr">+</button></div></div>
+    <details><summary>Kamera &amp; Gesten</summary>
+      <label for="cInterval">Name wechselt alle <b id="vInterval"></b></label><input type="range" id="cInterval" min="1000" max="4000" step="250" value="${cfg.interval}">
+      <label for="cHold">Geste halten <b id="vHold"></b></label><input type="range" id="cHold" min="300" max="2000" step="100" value="${cfg.hold}">
+      <label for="cScore">Mindest-Sicherheit <b id="vScore"></b></label><input type="range" id="cScore" min="0.3" max="0.95" step="0.05" value="${cfg.score}">
+      <div class="rolerow" style="border:0"><div>Mondlicht<small>Heller Bildschirm beim Wählen beleuchtet die Hände</small></div><button class="switch" role="switch" aria-label="Mondlicht" aria-checked="${cfg.moonlight}" id="cMoon"></button></div>
+    </details>
+    <div id="err" class="err"></div>
+    <button class="btn" id="start">Rollen verteilen</button>`;
+  const inp = $('#nm');
+  const add = () => { const v = inp.value.trim(); if (!v) return; if (names.some(n => n.toLowerCase() === v.toLowerCase())) { $('#err').textContent = `„${v}“ ist schon eingetragen.`; return; } names.push(v); inp.value = ''; save('ww-names', names); drawNames(); drawRoles(); inp.focus(); };
+  $('#add').onclick = add; inp.onkeydown = e => { if (e.key === 'Enter') add(); };
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cfg.discussion = Math.max(0, Math.min(15, cfg.discussion + +b.dataset.d)); $('#disc').textContent = cfg.discussion; save('ww-cfg', cfg); });
+  const showCam = () => {
+    $('#vInterval').textContent = (cfg.interval / 1000).toFixed(2).replace('.', ',') + ' s';
+    $('#vHold').textContent = (cfg.hold / 1000).toFixed(1).replace('.', ',') + ' s';
+    $('#vScore').textContent = Math.round(cfg.score * 100) + ' %';
+    $('#cMoon').setAttribute('aria-checked', cfg.moonlight);
+  };
+  [['cInterval', 'interval'], ['cHold', 'hold'], ['cScore', 'score']].forEach(([id, k]) => $('#' + id).oninput = e => { cfg[k] = +e.target.value; save('ww-cfg', cfg); showCam(); });
+  $('#cMoon').onclick = () => { cfg.moonlight = !cfg.moonlight; save('ww-cfg', cfg); showCam(); };
+  showCam();
+  $('#start').onclick = startGame;
+  drawNames(); drawRoles();
+  loadModel().catch(() => {});
+}
+function drawNames() {
+  $('#list').innerHTML = names.map((n, i) => `<li>${esc(n)}<button data-r="${i}" aria-label="${esc(n)} entfernen">×</button></li>`).join('') || '<li style="color:var(--muted)">Noch niemand – mindestens 5 Spieler.</li>';
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { names.splice(+b.dataset.r, 1); save('ww-names', names); drawNames(); drawRoles(); });
+}
+function drawRoles() {
+  const special = ['seher', 'hexe', 'jaeger', 'amor'].filter(k => cfg[k]).length;
+  const dorf = names.length - cfg.wolf - special;
+  $('#roles').innerHTML = `
+    <div class="rolerow"><div>🐺 Werwölfe<small>Empfohlen: etwa jeder Vierte</small></div>
+      <div class="stepper"><button data-w="-1" aria-label="weniger">−</button><b>${cfg.wolf}</b><button data-w="1" aria-label="mehr">+</button></div></div>
+    ${['seher', 'hexe', 'jaeger', 'amor'].map(k => `<div class="rolerow"><div>${ROLES[k].emoji} ${ROLES[k].name}</div><button class="switch" role="switch" aria-label="${ROLES[k].name}" aria-checked="${cfg[k]}" data-k="${k}"></button></div>`).join('')}
+    <div class="rolerow"><div>🧑‍🌾 Dorfbewohner<small>Werden automatisch aufgefüllt</small></div><b>${Math.max(0, dorf)}</b></div>`;
+  document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { cfg.wolf = Math.max(1, Math.min(6, cfg.wolf + +b.dataset.w)); save('ww-cfg', cfg); drawRoles(); });
+  document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cfg[b.dataset.k] = !cfg[b.dataset.k]; save('ww-cfg', cfg); drawRoles(); });
+}
+function startGame() {
+  const n = names.length, err = $('#err');
+  const roles = []; for (let i = 0; i < cfg.wolf; i++) roles.push('wolf');
+  ['seher', 'hexe', 'jaeger', 'amor'].forEach(k => { if (cfg[k]) roles.push(k); });
+  if (n < 5) { err.textContent = 'Ihr braucht mindestens 5 Spieler.'; return; }
+  if (n > WORDS.length) { err.textContent = `Höchstens ${WORDS.length} Spieler.`; return; }
+  if (roles.length > n) { err.textContent = 'Zu viele Rollen für so wenige Spieler – nehmt eine Rolle raus.'; return; }
+  if (cfg.wolf * 2 >= n) { err.textContent = 'Zu viele Werwölfe – die hätten sofort gewonnen.'; return; }
+  while (roles.length < n) roles.push('dorf');
+  const r = shuffle(roles), w = shuffle(WORDS);
+  G = {players:names.map((name, i) => ({name, role:r[i], word:w[i], alive:true})), night:0, lovers:null, heal:true, poison:true, hunterDone:false, tick:null};
+  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // unlock voice on iOS
+  startCamera(); // needs this click as user gesture; runs while roles are revealed
+  reveal(0);
+}
+
+/* ================= role reveal ================= */
+function reveal(i) {
+  if (i >= G.players.length) { aim(); return; }
+  const p = G.players[i];
+  screen({moon:'moon small', text:`Gib das Handy an ${esc(p.name)}.`, small:true, hint:`Spieler ${i + 1} von ${G.players.length}. Die anderen schauen weg.`, body:`<button class="btn" id="show">Ich bin ${esc(p.name)} – Rolle zeigen</button>`, speak:false});
+  $('#show').onclick = () => {
+    const R = ROLES[p.role];
+    app.innerHTML = `<div class="card ${p.role === 'wolf' ? 'wolfcard' : ''}"><div class="emoji">${R.emoji}</div><div class="name">${R.name}</div><p>${R.desc}</p>
+      <div class="word"><p>Dein geheimes Zeichen</p><b>${esc(p.word)}</b><p>Ruft der Erzähler nachts dein Zeichen, bist du gemeint. Merk es dir und verrate es niemandem.</p></div></div>
+      <button class="btn" id="hide">Verstanden – verstecken</button>`;
+    $('#hide').onclick = () => reveal(i + 1);
+  };
+}
+/* Before night 1: point the camera at the table, with a live preview. */
+function aim() {
+  screen({text:'Stellt das Handy aufrecht an den Tischrand, die Kamera zur Runde.', hint:'Alle sollten ihre Hand vor dem Körper im Bild haben. Nachts ist das Kamerabild aus.', speak:false,
+    body:'<div id="camSlot"></div><div class="gest" id="camMsg" style="text-align:center"></div><button class="btn" id="go">Die erste Nacht beginnt</button>'});
+  const show = () => {
+    if (cam.live) { $('#camSlot').append($('#camBox')); $('#camMsg').textContent = 'Zeig zum Test 👍 – die Punkte auf der Hand zeigen, dass sie erkannt wird.'; }
+    else if (cam.error) $('#camMsg').innerHTML = `Kamera nicht verfügbar (${esc(cam.error)}). Ihr könnt trotzdem spielen – dann wird nachts angetippt. <button class="btn ghost" id="retry">Kamera nochmal versuchen</button>`;
+    else { $('#camMsg').textContent = 'Kamera startet …'; later(show, 500); return; }
+    const r = $('#retry'); if (r) r.onclick = async () => { await startCamera(); show(); };
+  };
+  show();
+  $('#go').onclick = () => { parkCam(); nightStart(); };
+}
+
+/* ================= night ================= */
+function has(role) { return G.players.some(p => p.role === role); }
+function roleAlive(role) { return G.players.some(p => p.role === role && p.alive); }
+function nightStart() {
+  G.night++; G.victim = null; G.healed = false; G.poisoned = null;
+  const steps = [];
+  if (G.night === 1 && has('amor')) steps.push('amor', 'lovers');
+  steps.push('wolf');
+  if (has('seher')) steps.push('seher');
+  if (has('hexe')) steps.push('hexe');
+  G.steps = steps;
+  const t = pick(['Es wird Nacht in unserem Dorf. Alle schließen die Augen.', 'Die Sonne versinkt hinter den Hügeln. Das Dorf schläft ein. Alle schließen die Augen.', 'Nebel zieht auf, die Kerzen erlöschen. Alle schließen die Augen.']);
+  screen({text:t, hint:`Nacht ${G.night}`, body:wait});
+  later(nextStep, 7000);
+}
+function nextStep() {
+  setMoonlight(false);
+  const s = G.steps.shift();
+  if (!s) { dawn(); return; }
+  ({amor:stepAmor, lovers:stepLovers, wolf:stepWolf, seher:stepSeher, hexe:stepHexe})[s]();
+}
+/* Role is dead: call it anyway, as long as a real choice takes, so nobody notices. */
+function ghostStep(wake, sleep) {
+  screen({text:wake, body:wait});
+  setMoonlight(true); // same brightness as a real choice – light shows through closed eyelids
+  later(() => sleepThen(sleep), rand(14000, 26000));
+}
+function sleepThen(text) { setMoonlight(false); screen({text, body:wait}); later(nextStep, 4500); }
+function choose(text, items, onDone) { screen({text}); setMoonlight(true); scanChoice($('#body'), items, onDone); }
+function stepAmor() {
+  choose('Amor erwacht. Wähle den ersten Menschen, der sich verlieben soll.', aliveItems(), a => {
+    choose('Und nun den zweiten.', aliveItems(p => p.i !== a), b => {
+      G.lovers = [a, b];
+      sleepThen('Amor schließt die Augen.');
+    });
+  });
+}
+function stepLovers() {
+  const [a, b] = G.lovers.map(i => G.players[i].word);
+  // only codewords are spoken or shown, never names
+  screen({text:`${esc(a)} und ${esc(b)}, öffnet die Augen. Ihr seid verliebt. Schaut euch an – stirbt einer von euch, stirbt auch der andere.`, body:wait});
+  later(() => sleepThen('Die Verliebten schließen die Augen wieder.'), 14000);
+}
+function stepWolf() {
+  const t = G.night === 1 ? 'Die Werwölfe erwachen und erkennen einander. Einigt euch lautlos auf ein Opfer.' : 'Die Werwölfe erwachen. Sie sind hungrig. Einigt euch lautlos auf ein Opfer.';
+  choose(t, aliveItems(p => p.role !== 'wolf'), v => { G.victim = v; sleepThen('Die Werwölfe sind satt und schließen die Augen.'); });
+}
+function stepSeher() {
+  const wake = 'Die Seherin erwacht. Wessen Geheimnis willst du heute Nacht ergründen?';
+  if (!roleAlive('seher')) { ghostStep(wake, 'Die Seherin schläft wieder ein.'); return; }
+  choose(wake, aliveItems(p => p.role !== 'seher'), i => {
+    const p = G.players[i], R = ROLES[p.role];
+    $('#body').innerHTML = `<div class="card ${p.role === 'wolf' ? 'wolfcard' : ''}"><p>${esc(p.name)} ist …</p><div class="emoji" style="margin-top:12px">${R.emoji}</div><div class="name">${R.name}</div></div>`;
+    later(() => sleepThen('Die Seherin schläft wieder ein.'), 5000);
+  });
+}
+function stepHexe() {
+  const wake = 'Die Hexe erwacht. Ich zeige dir, wen die Werwölfe heute Nacht gewählt haben.';
+  if (!roleAlive('hexe')) { ghostStep(wake, 'Die Hexe schläft wieder ein.'); return; }
+  const v = G.players[G.victim];
+  const hexeIdx = G.players.findIndex(p => p.role === 'hexe');
+  const victimCard = `<div class="card wolfcard"><p>Opfer der Werwölfe</p><div class="name">${esc(v.name)}</div></div>`;
+  const poisonPhase = () => {
+    if (!G.poison) { sleepThen('Die Hexe schläft wieder ein.'); return; }
+    screen({text:'Willst du deinen Gifttrank einsetzen?', small:true}); setMoonlight(true);
+    yesNo($('#body'), '', yes => {
+      if (!yes) { sleepThen('Die Hexe schläft wieder ein.'); return; }
+      choose('Wen willst du vergiften?', aliveItems(p => p.i !== hexeIdx), t => { G.poisoned = t; G.poison = false; sleepThen('Die Hexe schläft wieder ein.'); });
+    });
+  };
+  screen({text:wake}); setMoonlight(true);
+  if (!G.heal) {
+    $('#body').innerHTML = victimCard + '<p class="hint" style="margin-top:12px">Dein Heiltrank ist schon verbraucht.</p>';
+    later(poisonPhase, 5000);
+    return;
+  }
+  yesNo($('#body'), victimCard + '<p class="hint" style="margin-top:12px">Heiltrank geben?</p>', yes => {
+    if (yes) { G.healed = true; G.heal = false; }
+    poisonPhase();
+  });
+}
+
+/* ================= death & morning ================= */
+function killAll(ids) {
+  const dead = [], q = [...ids];
+  while (q.length) {
+    const i = q.shift(), p = G.players[i];
+    if (i == null || !p.alive) continue;
+    p.alive = false; dead.push(i);
+    if (G.lovers && G.lovers.includes(i)) { const o = G.lovers.find(x => x !== i); if (G.players[o].alive) q.push(o); }
+  }
+
+  return dead;
+}
+function deathList(dead) {
+  return `<ul class="deaths">${dead.map(i => { const p = G.players[i]; const love = G.lovers && G.lovers.includes(i) && dead.length > 1 ? ' – verliebt' : ''; return `<li>${esc(p.name)}<span>${ROLES[p.role].emoji} war ${ROLES[p.role].name}${love}</span></li>`; }).join('')}</ul>`;
+}
+function deathSentence(dead) {
+  return dead.map(i => `${G.players[i].name}, ${G.players[i].role === 'dorf' ? 'ein Dorfbewohner' : (G.players[i].role === 'wolf' ? 'ein Werwolf' : 'die Rolle ' + ROLES[G.players[i].role].name)}`).join(', und ');
+}
+function dawn() {
+  setMoonlight(false);
+  const ids = []; if (G.victim != null && !G.healed) ids.push(G.victim); if (G.poisoned != null) ids.push(G.poisoned);
+  const dead = killAll(ids);
+  const t = !dead.length
+    ? pick(['Der Morgen graut. Alle öffnen die Augen. Wie durch ein Wunder ist heute Nacht niemand gestorben.', 'Die Sonne geht auf und alle öffnen die Augen. Das Dorf atmet auf: Niemand ist gestorben.'])
+    : `Der Morgen graut. Alle öffnen die Augen. ${dead.length === 1 ? 'Heute Nacht hat es ein Opfer gegeben' : 'Heute Nacht hat es mehrere Opfer gegeben'}: ${deathSentence(dead)}.`;
+  screen({moon:'moon sun', text:dead.length ? 'Der Morgen graut. Alle öffnen die Augen.' : t, body:`${dead.length ? deathList(dead) : ''}<button class="btn" id="ok">Weiter</button>`, speak:false});
+  say(t);
+  $('#ok').onclick = () => hunters(day);
+}
+function hunters(next) {
+  const h = G.players.findIndex(p => p.role === 'jaeger' && !p.alive);
+  if (h >= 0 && !G.hunterDone) {
+    G.hunterDone = true;
+    screen({moon:'moon sun', text:`${esc(G.players[h].name)}, du warst der Jäger. Mit deinem letzten Atemzug legst du an. Wen nimmst du mit?`});
+    chooser($('#body'), {confirmText:'Schießen', onDone:t => {
+      const dead = killAll([t]);
+      screen({moon:'moon sun', text:'Ein Schuss hallt durchs Dorf.', body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', speak:false});
+      say(`Ein Schuss hallt durchs Dorf. Getroffen: ${deathSentence(dead)}.`);
+      $('#ok').onclick = () => hunters(next);
+    }});
+
+    return;
+  }
+  const w = winner(); if (w) { end(w); return; }
+  next();
+}
+function winner() {
+  const al = G.players.filter(p => p.alive);
+  const wolves = al.filter(p => p.role === 'wolf').length;
+  if (G.lovers && al.length === 2 && G.lovers.every(i => G.players[i].alive)) return 'love';
+  if (al.length === 0) return 'none';
+  if (wolves === 0) return 'dorf';
+  if (wolves >= al.length - wolves) return 'wolf';
+
+  return null;
+}
+
+/* ================= day ================= */
+function day() {
+  const mins = cfg.discussion;
+  screen({moon:'moon sun', text:'Das Dorf versammelt sich auf dem Marktplatz. Wer von euch ist ein Werwolf? Diskutiert!', body:
+    statusBar() + (mins ? `<div class="timer" id="tm">${mins}:00</div><button class="btn ghost" id="tstart">Timer starten</button>` : '') + '<button class="btn" id="vote">Zur Abstimmung</button>'});
+  if (mins) {
+    let left = mins * 60;
+    $('#tstart').onclick = e => {
+      e.target.remove();
+      G.tick = setInterval(() => {
+        left--; const el = $('#tm'); if (!el) { clearInterval(G.tick); return; }
+        el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        if (left === 30) say('Noch dreißig Sekunden.');
+        if (left <= 0) { clearInterval(G.tick); G.tick = null; say('Die Zeit ist um. Es wird abgestimmt.'); }
+      }, 1000);
+    };
+  }
+  $('#vote').onclick = () => { clearTimers(); vote(); };
+}
+function vote() {
+  screen({moon:'moon sun', text:'Zeigt auf drei alle gleichzeitig auf die Person, die ihr verdächtigt. Eins, zwei, drei!', hint:'Tippt danach an, wen die Mehrheit gewählt hat.'});
+  chooser($('#body'), {confirmText:'Ans Dorf ausliefern', extra:[{label:'Unentschieden – heute stirbt niemand', value:null}], onDone:t => {
+    if (t === null || t === undefined) {
+      screen({moon:'moon sun', text:'Das Dorf kann sich nicht einigen. Heute wird niemand verurteilt.', body:'<button class="btn" id="ok">Die Nacht kommt</button>'});
+      $('#ok').onclick = nightStart;
+      return;
+    }
+    const dead = killAll([t]);
+    screen({moon:'moon sun', text:'Das Dorf hat entschieden.', body:deathList(dead) + '<button class="btn" id="ok">Weiter</button>', speak:false});
+    say(`Das Dorf hat entschieden. ${deathSentence(dead)} ${dead.length > 1 ? 'müssen' : 'muss'} das Dorf für immer verlassen.`);
+    $('#ok').onclick = () => hunters(() => {
+      screen({text:'Die Sonne geht unter.', body:'<button class="btn" id="n">Die Nacht beginnt</button>', speak:false});
+      $('#n').onclick = nightStart;
+    });
+  }});
+}
+
+/* ================= end ================= */
+function end(w) {
+  const T = {
+    dorf:'Der letzte Werwolf ist tot. Das Dorf hat gewonnen!',
+    wolf:'Die Werwölfe sind in der Überzahl und fallen über die letzten Dorfbewohner her. Die Werwölfe haben gewonnen!',
+    love:'Nur noch die beiden Verliebten sind übrig. Die Liebe hat gesiegt!',
+    none:'Niemand ist übrig. Stille liegt über dem Dorf.',
+  }[w];
+  screen({moon:w === 'wolf' ? 'moon' : 'moon sun', text:T, body:
+    `<h2>Die Rollen</h2><ul class="deaths">${G.players.map((p, i) => `<li style="${p.alive ? '' : 'opacity:.55'}">${esc(p.name)}${G.lovers && G.lovers.includes(i) ? ' 💘' : ''}<span>${ROLES[p.role].emoji} ${ROLES[p.role].name} · Zeichen ${esc(p.word)}${p.alive ? ' – überlebt' : ''}</span></li>`).join('')}</ul>
+     <button class="btn" id="again2">Nochmal mit denselben Spielern</button>`});
+  $('#again2').onclick = () => { G = null; setup(); };
+}
+
+$('#camBtn').onclick = () => { if (!cam.live) startCamera(); };
+setup();
+</script>
+</body>
+</html>
