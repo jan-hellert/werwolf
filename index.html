@@ -150,6 +150,52 @@ let cfg = {wolf:2, seher:true, hexe:true, jaeger:true, amor:true, discussion:3, 
 let voiceOn = load('ww-voice', true); // header toggle: mutes voice and sounds
 let G = null;
 
+/* ================= DEBUG-ios1: on-device diagnostics, only with ?debug in the URL =================
+   Timeline of speech, cues, camera frames and gestures, live stats, a one-tap repro ("Wahl testen")
+   and switches to rule out one suspect at a time. Remove with: grep -n DEBUG-ios1 */
+const D = {on:/[?&]debug\b/.test(location.search), t0:performance.now(), log:[], raf:0, frames:0, recMs:0, recMax:0, recErr:0, hands:0, gest:'None',
+  run:null, flags:{camVisible:false, oneUtt:false, noCancel:false, ...load('ww-dbg', {})}}; // DEBUG-ios1
+function dbg(msg) { // DEBUG-ios1
+  if (!D.on) return;
+  const line = `${((performance.now() - D.t0) / 1000).toFixed(2).padStart(7)} ${msg}`;
+  D.log.push(line); if (D.log.length > 400) D.log.shift();
+  const el = document.getElementById('dbgLog'); if (el) { el.textContent = D.log.slice(-60).join('\n'); el.scrollTop = el.scrollHeight; }
+}
+if (D.on) { // DEBUG-ios1
+  document.head.insertAdjacentHTML('beforeend', `<style>body{padding-bottom:46vh}#wwdbg{position:fixed;left:0;right:0;bottom:0;max-height:42vh;display:flex;flex-direction:column;background:rgba(0,0,0,.85);color:#9f9;font:11px/1.35 ui-monospace,Menlo,monospace;z-index:99}
+    #wwdbg pre{margin:0;padding:4px 8px;overflow:auto;white-space:pre-wrap}#dbgStat{color:#ff9;border-bottom:1px solid #444}#wwdbg .b{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px}
+    #wwdbg button{font:11px ui-monospace,monospace;background:#222;color:#ddd;border:1px solid #555;border-radius:6px;padding:5px 7px}#wwdbg button.on{background:#264;color:#fff}
+    #camHome.dbgshow{display:block;position:fixed;top:8px;right:8px;width:110px;z-index:98}#camHome.dbgshow .cam{margin:0}</style>`);
+  document.body.insertAdjacentHTML('beforeend', `<div id="wwdbg"><pre id="dbgStat"></pre><div class="b">
+    <button data-f="camVisible">Kamera nachts sichtbar</button><button data-f="oneUtt">Sprache am Stück</button><button data-f="noCancel">ohne cancel()</button>
+    <button id="dbgCopy">Log kopieren</button><button id="dbgClear">Leeren</button></div><pre id="dbgLog"></pre></div>`);
+  const paint = () => document.querySelectorAll('#wwdbg [data-f]').forEach(b => b.classList.toggle('on', !!D.flags[b.dataset.f]));
+  document.querySelectorAll('#wwdbg [data-f]').forEach(b => b.onclick = () => { D.flags[b.dataset.f] = !D.flags[b.dataset.f]; save('ww-dbg', D.flags); paint(); dbg('flag ' + b.dataset.f + '=' + D.flags[b.dataset.f]); parkCam(); });
+  paint();
+  document.getElementById('dbgClear').onclick = () => { D.log = []; dbg('log cleared'); };
+  document.getElementById('dbgCopy').onclick = () => {
+    const text = `UA ${navigator.userAgent}\nflags ${JSON.stringify(D.flags)} cfg ${JSON.stringify({rate:cfg.rate, sound:cfg.sound, voice:cfg.voice, style:cfg.style})} voice ${deVoice?.name || '-'}\n` + document.getElementById('dbgStat').textContent + '\n' + D.log.join('\n');
+    navigator.clipboard.writeText(text).then(() => dbg('copied ' + D.log.length + ' lines'), () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;inset:10%;z-index:100'; document.body.append(ta); ta.select(); });
+  };
+  document.addEventListener('visibilitychange', () => dbg('visibility ' + document.visibilityState));
+  window.addEventListener('error', e => dbg('JS ERROR ' + e.message));
+  window.addEventListener('unhandledrejection', e => dbg('REJECTION ' + (e.reason?.message || e.reason)));
+  setInterval(() => {
+    const v = document.getElementById('video'), tr = v?.srcObject?.getVideoTracks?.()[0], s = 'speechSynthesis' in window ? speechSynthesis : null;
+    document.getElementById('dbgStat').textContent =
+      `raf/s ${D.raf * 2}  frames/s ${D.frames * 2}  recog ${D.frames ? (D.recMs / D.frames).toFixed(0) : '-'}ms max ${D.recMax.toFixed(0)}  err ${D.recErr}\n` +
+      `video paused=${v?.paused} rs=${v?.readyState} t=${v?.currentTime.toFixed(1)}  track ${tr ? (tr.readyState + (tr.muted ? ' MUTED' : '')) : '-'}  hands ${D.hands} gest ${D.gest}\n` +
+      `audio ${snd.ctx?.state || '-'}  tts speaking=${s?.speaking} pending=${s?.pending}  task ${task ? 'yes' : 'no'}  cam ${cam.live ? 'live' : cam.error || 'off'}`;
+    D.raf = 0; D.frames = 0; D.recMs = 0; D.recMax = 0;
+  }, 500);
+}
+/* Run-level summary: the user's symptom as numbers (speech latency, first frame, first gesture after the choice screen). */
+function dbgMark(what) { // DEBUG-ios1
+  if (!D.on || !D.run) return;
+  const r = D.run, dt = ((performance.now() - r.t) / 1000).toFixed(2) + 's';
+  if (!(what in r.first)) { r.first[what] = dt; dbg(`>> first ${what} after ${dt}`); }
+}
+
 /* ================= narrator lines =================
    Each key has variants; one is picked at random (never the same one twice in a row).
    "|" marks a dramatic pause. {x} are placeholders. Night lines never contain player names.
@@ -300,8 +346,10 @@ function say(text) {
   lastSaid = text;
   const token = ++sayToken;
   if (!voiceOn || !('speechSynthesis' in window)) { speech = Promise.resolve(); return speech; }
-  speechSynthesis.cancel();
-  const parts = text.replace(/[„“”]/g, '').split('|').map(s => s.trim()).filter(Boolean);
+  if (!D.flags.noCancel) speechSynthesis.cancel(); // DEBUG-ios1 flag
+  let parts = text.replace(/[„“”]/g, '').split('|').map(s => s.trim()).filter(Boolean);
+  if (D.flags.oneUtt) parts = [parts.join(' ')]; // DEBUG-ios1
+  dbg(`say #${token} ${parts.length} part(s) "${parts[0].slice(0, 30)}"`); // DEBUG-ios1
   duck(true);
   speech = new Promise(resolve => {
     const next = k => {
@@ -310,10 +358,12 @@ function say(text) {
       const u = new SpeechSynthesisUtterance(parts[k]);
       u.lang = deVoice?.lang || 'de-DE'; u.rate = cfg.rate; u.pitch = cfg.pitch; if (deVoice) u.voice = deVoice;
       let done = false;
-      const go = () => { if (done) return; done = true; clearTimeout(guard); setTimeout(() => next(k + 1), k < parts.length - 1 ? PAUSE : 0); };
+      const go = why => { if (done) return; done = true; dbg(`  #${token}.${k} ${why}`); clearTimeout(guard); setTimeout(() => next(k + 1), k < parts.length - 1 ? PAUSE : 0); }; // DEBUG-ios1 why
       // some engines (notably iOS) occasionally never fire onend: fall back to an estimate of the spoken length
-      const guard = setTimeout(go, parts[k].length * 80 / cfg.rate + 2500);
-      u.onend = go; u.onerror = go;
+      const guard = setTimeout(() => go('GUARD (no onend)'), parts[k].length * 80 / cfg.rate + 2500);
+      u.onend = () => go('end'); u.onerror = e => go('error ' + e.error);
+      u.onstart = () => { dbg(`  #${token}.${k} start`); dbgMark('speech start'); }; // DEBUG-ios1
+      dbg(`  #${token}.${k} speak()`); // DEBUG-ios1
       speechSynthesis.speak(u);
     };
     next(0);
@@ -341,6 +391,7 @@ function audioInit() {
   if (!snd.ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iOS: play despite the silent switch
     const c = snd.ctx = new AC();
+    dbg('audio ctx created, state ' + c.state); c.onstatechange = () => dbg('audio ctx state ' + c.state); // DEBUG-ios1
     snd.out = c.createGain(); snd.out.connect(c.destination);
     snd.bus = c.createGain(); snd.bus.connect(snd.out); // ambience bus, ducked while the narrator speaks
     snd.verb = c.createConvolver(); snd.verb.buffer = impulse(3, 2.4);
@@ -516,7 +567,12 @@ const CUES = {
   gong: t => { bell(t, 98, .14); return 0; },
   tick: t => { tick(t); return 0; },
 };
-function cue(name) { return soundOn() && CUES[name] ? CUES[name](snd.ctx.currentTime + .03) : 0; }
+function cue(name) {
+  const d = soundOn() && CUES[name] ? CUES[name](snd.ctx.currentTime + .03) : 0;
+  if (name !== 'tick') dbg(`cue ${name} → wait ${d}ms (audio ${snd.ctx?.state || 'none'})`); // DEBUG-ios1
+
+  return d;
+}
 
 let timers = [], flow = 0;
 function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
@@ -545,8 +601,8 @@ function loadModel() {
   cam.modelPromise = (async () => {
     const fileset = await FilesetResolver.forVisionTasks(WASM);
     const opts = delegate => ({baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numHands:4});
-    try { cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('GPU')); }
-    catch { cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('CPU')); }
+    try { cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('GPU')); dbg('model ready (GPU)'); }
+    catch (e) { dbg('GPU failed: ' + (e?.message || e)); cam.rec = await GestureRecognizer.createFromOptions(fileset, opts('CPU')); dbg('model ready (CPU)'); } // DEBUG-ios1 logs
   })();
 
   return cam.modelPromise;
@@ -559,6 +615,11 @@ async function startCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:640}, height:{ideal:480}}, audio:false});
     const video = $('#video');
     video.srcObject = stream;
+    if (D.on) { // DEBUG-ios1
+      dbg('camera stream ok');
+      ['pause', 'play', 'playing', 'waiting', 'stalled', 'suspend', 'emptied'].forEach(ev => video.addEventListener(ev, () => dbg('video ' + ev)));
+      const tr = stream.getVideoTracks()[0]; ['mute', 'unmute', 'ended'].forEach(ev => tr.addEventListener(ev, () => dbg('track ' + ev)));
+    }
     await video.play();
     await loadModel();
     $('#overlay').width = video.videoWidth; $('#overlay').height = video.videoHeight;
@@ -584,6 +645,7 @@ function feed(g, t) {
     stab.fired = true;
     // a gesture already held before the task began (e.g. the last thumb of the previous role) never counts
     if (task && stab.since >= task.started) task.onGesture(g, stab.since, t);
+    dbg(`gesture ${g} fired, ${task ? (stab.since >= task.started ? 'counted' : 'IGNORED (held before task)') : 'no task'}`); dbgMark('gesture'); // DEBUG-ios1
   }
 
   return held;
@@ -592,7 +654,12 @@ function loop() {
   const now = performance.now(), video = $('#video');
   if (cam.rec && video.readyState >= 2 && video.currentTime !== cam.lastT) {
     cam.lastT = video.currentTime;
-    const result = cam.rec.recognizeForVideo(video, now);
+    let result; // DEBUG-ios1: timing + error capture around recognition
+    try { result = cam.rec.recognizeForVideo(video, now); } catch (e) { D.recErr++; dbg('recognize ERROR ' + (e?.message || e)); requestAnimationFrame(loop); return; }
+    const ms = performance.now() - now; D.frames++; D.recMs += ms; D.recMax = Math.max(D.recMax, ms); D.hands = result.landmarks.length;
+    D.gest = result.gestures.map(c => c[0] ? `${c[0].categoryName}:${c[0].score.toFixed(2)}` : '-').join(' ') || 'None';
+    if (ms > 250) dbg(`slow frame ${ms.toFixed(0)}ms`);
+    if (task) dbgMark('frame');
     let best = 'None', bestScore = 0;
     for (const cats of result.gestures) {
       const c = cats[0];
@@ -609,6 +676,7 @@ function loop() {
     drawHands(result);
   }
   task?.tick?.(now);
+  D.raf++; // DEBUG-ios1
   requestAnimationFrame(loop);
 }
 function drawHands(result) {
@@ -677,12 +745,16 @@ function yesNo(container, html, onDone) {
 }
 
 /* ================= screens ================= */
-function parkCam() { if (!$('#camHome').contains($('#camBox'))) $('#camHome').append($('#camBox')); }
+function parkCam() {
+  if (!$('#camHome').contains($('#camBox'))) $('#camHome').append($('#camBox'));
+  $('#camHome').classList.toggle('dbgshow', D.on && D.flags.camVisible); // DEBUG-ios1: keep the video rendered at night
+}
 /* text: plain narrator text ("|" = pause), shown and spoken; spoken: say this instead; cue: sound before speaking */
 let screenSeq = 0;
 function screen({moon = 'moon', text = '', small = false, hint = '', body = '', speak = true, spoken = null, cue: c = ''}) {
   parkCam();
   const seq = ++screenSeq, voiceText = spoken ?? text;
+  dbg(`screen "${shown(text).slice(0, 34)}"${c ? ' cue=' + c : ''}`); // DEBUG-ios1
   app.innerHTML = `<div class="${moon}"></div>
     ${text ? `<div class="narr${small ? ' sm' : ''}">${esc(shown(text))}</div>` : ''}
     ${hint ? `<div class="hint">${hint}</div>` : ''}
@@ -777,6 +849,7 @@ function setup() {
   fillVoices();
   showCam();
   $('#start').onclick = startGame;
+  if (D.on) { $('#start').insertAdjacentHTML('afterend', '<button class="btn ghost" id="dbgRun">🐞 Wahl testen (ohne Rollen)</button>'); $('#dbgRun').onclick = dbgRun; } // DEBUG-ios1
   drawNames(); drawRoles();
   loadModel().catch(() => {});
 }
@@ -794,6 +867,36 @@ function drawRoles() {
     <div class="rolerow"><div>🧑‍🌾 Dorfbewohner<small>Werden automatisch aufgefüllt</small></div><b>${Math.max(0, dorf)}</b></div>`;
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { cfg.wolf = Math.max(1, Math.min(6, cfg.wolf + +b.dataset.w)); save('ww-cfg', cfg); drawRoles(); });
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cfg[b.dataset.k] = !cfg[b.dataset.k]; save('ww-cfg', cfg); drawRoles(); });
+}
+/* DEBUG-ios1: shortest path to the bug – same unlock + camera start as startGame, preview screen, then
+   nightfall and a wolf choice exactly like the real night, then a summary of the latencies. */
+function dbgRun() {
+  dbg('=== run: unlock + audio + camera (like startGame)');
+  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  audioInit(); setBed(null);
+  startCamera().then(ok => dbg('startCamera → ' + ok));
+  screen({text:'Kamera-Vorschau', speak:false, body:'<div id="camSlot"></div><button class="btn" id="dbgNight">Nacht starten</button>'});
+  const show = () => { if (cam.live) $('#camSlot')?.append($('#camBox')); else if (!cam.error) later(show, 300); };
+  show();
+  $('#dbgNight').onclick = dbgNight;
+}
+function dbgNight() {
+  parkCam();
+  const items = ['Anna', 'Ben', 'Cleo', 'Dirk', 'Eva'].map((label, value) => ({label, value}));
+  screen({text:line('nightFall'), body:wait, cue:'night'});
+  setBed('night');
+  afterSpeech(2500, () => {
+    D.run = {t:performance.now(), first:{}};
+    dbg('=== choice screen shown (t=0 for ">> first …")');
+    startHeart();
+    choose(line('wolfWake'), items, v => {
+      stopHeart(); setMoonlight(false);
+      const f = D.run.first;
+      dbg(`=== chosen ${items[v].label}; speech start ${f['speech start'] || 'never'}, first frame ${f.frame || 'never'}, first gesture ${f.gesture || 'never'}`);
+      screen({text:`Gewählt: ${items[v].label}`, speak:false, body:`<p class="hint">Sprache startete nach ${f['speech start'] || '–'}, erstes Kamerabild nach ${f.frame || '–'}, erste Geste nach ${f.gesture || '–'}.</p><button class="btn" id="dbgAgain">Nochmal</button><button class="btn ghost" id="dbgBack">Zurück</button>`});
+      $('#dbgAgain').onclick = dbgNight; $('#dbgBack').onclick = () => { setBed(null); setup(); };
+    }, 'wolf');
+  }, 7000);
 }
 function fillVoices() {
   const sel = document.getElementById('cVoice');
