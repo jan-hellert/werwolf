@@ -1,9 +1,9 @@
 <script lang="ts">
   import './ui/theme.css';
   import './roles';
-  import { silentAudio, type AudioOut } from './audio/audio';
+  import type { AudioOut } from './audio/audio';
+  import { webAudio } from './audio/webaudio';
   import { newGame, playGame } from './app/flow';
-  import { sleep } from './app/nightIO';
   import { ui } from './app/screen.svelte';
   import { startCamera } from './camera/camera.svelte';
   import GestureTest from './ui/screens/GestureTest.svelte';
@@ -14,7 +14,7 @@
   import Reveal from './ui/screens/Reveal.svelte';
   import Setup from './ui/screens/Setup.svelte';
 
-  const audio: AudioOut = silentAudio(sleep);
+  const audio: AudioOut = webAudio();
   let game: Game | null = $state(null);
 
   $effect(() => {

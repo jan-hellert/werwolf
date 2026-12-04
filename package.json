@@ -12,12 +12,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "lines": "tsx scripts/export-lines.ts",
-    "voice": "bash scripts/render-voice.sh"
+    "voice": "tsx scripts/voice.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tsconfig/svelte": "5.0.9",
+    "@types/node": "22.20.7",
     "fast-check": "4.11.0",
     "svelte": "5.60.1",
     "svelte-check": "4.7.9",
