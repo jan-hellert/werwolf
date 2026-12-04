@@ -1,12 +1,18 @@
 <script lang="ts">
   /* Setup: players, roles with their options (generated from each role's OptionSchema), narrator
      style, discussion time, camera and sound. Operator-only screen, read up close. */
+  import { onMount } from 'svelte';
+  import { ui } from '../../app/screen.svelte';
   import { saveSettings, settings } from '../../app/settings.svelte';
+  import { loadModel } from '../../camera/camera.svelte';
   import { FILLER_ROLE, validateSetup } from '../../engine/game';
   import { allRoles } from '../../engine/registry';
   import type { OptionSpec, Style } from '../../engine/types';
 
   let { start }: { start: () => void } = $props();
+
+  // fetch the gesture model early; it takes a few seconds on a phone
+  onMount(() => { loadModel().catch(() => {}); });
 
   const STYLE_LABELS: Record<Style, string> = { grusel: 'Gruselig', maerchen: 'Märchenonkel', kinder: 'Für Kinder' };
   const roles = allRoles().filter(r => r.id !== FILLER_ROLE);
@@ -137,6 +143,7 @@
 
   <details>
     <summary>Kamera, Gesten &amp; Klang</summary>
+    <button class="btn ghost" onclick={() => (ui.screen = { kind: 'gestureTest' })}>Gesten testen</button>
     <label class="slider">Name wechselt alle <b>{(settings.scanMs / 1000).toFixed(2).replace('.', ',')} s</b>
       <input type="range" min="1000" max="4000" step="250" bind:value={settings.scanMs} onchange={saveSettings} /></label>
     <label class="slider">Geste halten <b>{(settings.holdMs / 1000).toFixed(1).replace('.', ',')} s</b>

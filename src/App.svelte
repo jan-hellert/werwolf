@@ -5,6 +5,8 @@
   import { newGame, playGame } from './app/flow';
   import { sleep } from './app/nightIO';
   import { ui } from './app/screen.svelte';
+  import { startCamera } from './camera/camera.svelte';
+  import GestureTest from './ui/screens/GestureTest.svelte';
   import type { Game } from './engine/game';
   import Aim from './ui/screens/Aim.svelte';
   import Day from './ui/screens/Day.svelte';
@@ -22,6 +24,7 @@
 
   function start() {
     audio.unlock();
+    startCamera(); // needs this tap as user gesture; runs while roles are revealed
     game = newGame();
     playGame(game, audio).then(() => {
       game = null;
@@ -41,6 +44,8 @@
 
 {#if s.kind === 'setup'}
   <Setup {start} />
+{:else if s.kind === 'gestureTest'}
+  <GestureTest done={() => (ui.screen = { kind: 'setup' })} />
 {:else if s.kind === 'pass' || s.kind === 'reveal'}
   <Reveal screen={s} />
 {:else if s.kind === 'aim'}

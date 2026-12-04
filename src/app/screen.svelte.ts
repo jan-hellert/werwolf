@@ -16,6 +16,7 @@ export interface DeathRow {
 
 export type Screen =
   | { kind: 'setup' }
+  | { kind: 'gestureTest' }
   | { kind: 'pass'; name: string; index: number; total: number; done: () => void }
   | { kind: 'reveal'; emoji: string; role: string; team: Team; description: string; options: string | null; word: string; done: () => void }
   | { kind: 'aim'; done: () => void }

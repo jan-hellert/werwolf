@@ -6,6 +6,7 @@
   import BigText from '../BigText.svelte';
   import CardView from '../CardView.svelte';
   import Choice from '../Choice.svelte';
+  import YesNo from '../YesNo.svelte';
 
   let { screen, players }: { screen: Screen; players: readonly Player[] } = $props();
 
@@ -27,14 +28,9 @@
         <Choice prompt={screen.prompt} candidates={screen.candidates} count={screen.count} done={screen.done} />
       {/key}
     {:else if screen.kind === 'yesNo'}
-      <div class="yesno">
-        {#if screen.card}<CardView card={screen.card} {players} />{/if}
-        <BigText text={screen.prompt} max={0.14} />
-        <div class="actions">
-          <button class="btn" data-yn-yes onclick={() => screen.kind === 'yesNo' && screen.done(true)}>Ja</button>
-          <button class="btn ghost" data-yn-no onclick={() => screen.kind === 'yesNo' && screen.done(false)}>Nein</button>
-        </div>
-      </div>
+      {#key screen}
+        <YesNo prompt={screen.prompt} card={screen.card} {players} done={screen.done} />
+      {/key}
     {:else if screen.kind === 'card'}
       <CardView card={screen.card} {players} />
     {:else if screen.kind === 'eyesClosed'}
@@ -54,8 +50,5 @@
   .top { margin: 0; }
   .middle { display: flex; align-items: center; justify-content: center; }
   .bottom { margin: 0; text-align: center; font-size: 14px; }
-  .yesno { display: flex; flex-direction: column; align-items: center; gap: 2vmin; width: 100%; }
-  .actions { display: flex; gap: 12px; }
-  .actions .btn { min-width: 120px; }
   .moon { width: 28vmin; height: 28vmin; border-radius: 50%; background: radial-gradient(circle at 38% 35%, #f4ecd2, #b9b29a 75%); box-shadow: 0 0 9vmin 2vmin rgba(244, 236, 210, .25); }
 </style>
