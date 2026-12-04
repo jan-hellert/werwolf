@@ -160,7 +160,6 @@
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <button class="btn wide" data-start onclick={tryStart}>Rollen verteilen</button>
-  <p class="muted small center"><a href="./legacy/">Alte Version</a></p>
 </section>
 
 <style>
@@ -168,8 +167,6 @@
   h1 { font-family: var(--serif); font-weight: 400; font-size: 40px; text-align: center; margin: 8px 0 4px; }
   h2 { font-family: var(--serif); font-weight: 400; font-size: 26px; margin: 26px 0 8px; }
   .small { font-size: 15px; margin: 0 0 8px; }
-  .center { text-align: center; }
-  .center a { color: var(--muted); }
   .row { display: flex; gap: 8px; }
   input[type=text] { flex: 1; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; }
   .names { padding: 0 0 0 1.6em; margin: 10px 0 0; }

@@ -1,4 +1,4 @@
-/* Camera + MediaPipe gesture recognition (ported from the first version, public/legacy/index.html).
+/* Camera + MediaPipe gesture recognition (ported from the first version, see git history before the rewrite).
    Runs fully in the browser; no camera frame leaves the device.
 
    A gesture "fires" once it has been held for holdMs (short dropouts tolerated). Listeners get the
